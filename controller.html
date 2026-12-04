@@ -1,0 +1,373 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Character Controller Playground</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:12px monospace;color:#ddd}
+canvas{display:block}
+#joy,#look{position:fixed;top:0;bottom:0;touch-action:none}#joy{left:0;width:50%}#look{right:0;width:50%}
+#knob{position:fixed;width:70px;height:70px;margin:-35px;border-radius:50%;background:rgba(255,255,255,var(--a));display:none;pointer-events:none}
+.b{position:fixed;width:calc(64px*var(--s));height:calc(64px*var(--s));border-radius:50%;background:rgba(255,255,255,var(--a));color:#000;display:flex;align-items:center;justify-content:center;font-weight:bold;touch-action:none}
+.b.on{background:rgba(255,200,80,.8)}
+#gear{position:fixed;top:8px;right:8px;font-size:26px;z-index:9;opacity:.7}
+#panel{position:fixed;top:40px;right:8px;width:190px;background:rgba(0,0,0,.75);padding:8px;z-index:9;max-height:80%;overflow:auto;display:none}
+#panel select,#panel button,#panel input{width:100%;margin:3px 0;font-size:13px}
+#dbg{white-space:pre;color:#8f8}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.140.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.140.0/examples/jsm/"}}</script>
+</head><body>
+<div id="joy"></div><div id="look"></div><div id="knob"></div><div id="gear">⚙</div>
+<div id="panel"></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const {Quaternion:Q,Vector3:V}=THREE, DBG=new URLSearchParams(location.search).has('debug');
+
+/* ================= CONFIG ================= */
+const CONFIG={
+ CHAR_URL:'models/3d_character_young_boy.glb',GIRL_URL:'models/scifi_girl_v_01.glb',ROOM_URL:'models/empty_room_abandoned.glb',
+ ROOM_HEIGHT:3,CHAR_HEIGHT:1.78,HIPS_REST:1.02,
+ ARM_REST_DROP:0.476,          // rad, arms toward body (applied once)
+ ARM_SIDE_GAP:0.08,            // rad, arms slightly away from the body so the hands do not touch the thighs
+ // direction signs: flip to -1 if a limb moves the wrong way
+ DIR:{LEG:1,KNEE:1,ARM:1,ELBOW:1,LEAN:1,ANKLE:1,TWIST:1,HEAD:1},
+ WALK_SPEED:1.6,RUN_SPEED:4.2,CROUCH_SPEED:1.0,STRIDE_WALK:1.5,STRIDE_RUN:3.0,CROUCH_STRIDE_MUL:.6,
+ LEG_WALK:.5,LEG_RUN:.85,KNEE_WALK:.9,KNEE_RUN:1.7,ARM_WALK:.5,ARM_RUN:.9,RUN_LEAN:.22,FLIGHT_LIFT:.09,
+ CROUCH_HIP:.55,CROUCH_KNEE:1.1,CROUCH_LEAN:.35,
+ SIT_HIP:1.9,SIT_KNEE:1.55,SIT_DROP:.8,LYING_PITCH:-1.5,LYING_LIFT:.12,
+ FOOT_PLANT_OFFSET:0,          // + lifts character (feet float fix: lower), - sinks
+ TURN_RATE:8,ACCEL:12,GRAVITY:20,JUMP_V:5.5,STEP_UP:.4,RADIUS:.3,
+ LOOK_YAW:Math.PI/3,LOOK_PITCH:Math.PI/6,
+ CAM:{DIST:2.6,HEIGHT:1.5,SHOULDER:.3,SENS:.005,PITCH_MIN:-.5,PITCH_MAX:1.0,FP_FORWARD:.1,SMOOTH:12},
+ UI:{BTN_SCALE:1.2,BTN_ALPHA:.4,STICK_RADIUS:60}
+};
+const D=CONFIG.DIR,clamp=THREE.MathUtils.clamp,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const AX=new V(1,0,0),AY=new V(0,1,0),AZ=new V(0,0,1);
+
+/* ================= POSE PARAMS (blendable) ================= */
+const K=['lean','twist','hipYaw','hipRoll','lLeg','rLeg','lKnee','rKnee','lAnk','rAnk','lArm','rArm','lElb','rElb','hPitch','hYaw','shrug','rootY','plant','pitch','roll'];
+const mk=()=>{const o={};K.forEach(k=>o[k]=0);return o};
+const lerpP=(o,a,b,t)=>{for(const k of K)o[k]=a[k]+(b[k]-a[k])*t;return o};
+const smooth=t=>t*t*(3-2*t);
+
+/* ================= ANIMATIONS ================= */
+function poseIdle(P,t){const br=Math.sin(t*1.6),sh=Math.sin(t*.45);
+ P.plant=1;P.lean=.02+br*.015;P.hPitch=Math.sin(t*.5)*.03;P.hYaw=Math.sin(t*.37)*.06;P.hipRoll=sh*.03;
+ P.lKnee=.04+Math.max(0,sh)*.05;P.rKnee=.04+Math.max(0,-sh)*.05;P.lElb=P.rElb=.25+br*.03;P.lArm=P.rArm=.03*br;P.shrug=br*.02}
+function poseLoco(P,a,run,m){ // a=phase radians, run=0 walk..1 run, m=amplitude multiplier
+ const sL=Math.sin(a),sR=Math.sin(a+Math.PI),cL=Math.cos(a),cR=Math.cos(a+Math.PI),C=CONFIG,L=C.LEG_WALK+(C.LEG_RUN-C.LEG_WALK)*run,
+ Kn=C.KNEE_WALK+(C.KNEE_RUN-C.KNEE_WALK)*run,A=C.ARM_WALK+(C.ARM_RUN-C.ARM_WALK)*run,el=.25+1.25*run;
+ P.plant=1-.35*run;P.lLeg=sL*L*m;P.rLeg=sR*L*m;
+ P.lKnee=(.08+Kn*Math.pow(Math.max(0,cL),1.5))*m;P.rKnee=(.08+Kn*Math.pow(Math.max(0,cR),1.5))*m;
+ P.lAnk=.25*Math.max(0,sL)-.5*Math.max(0,-sL);P.rAnk=.25*Math.max(0,sR)-.5*Math.max(0,-sR);
+ P.hipYaw=sL*(.12+.1*run)*m;P.twist=-sL*(.15+.1*run)*m;P.hipRoll=Math.cos(a)*.03;P.lean=C.RUN_LEAN*run+.04;
+ P.lArm=-sL*A*m;P.rArm=-sR*A*m;P.lElb=P.rElb=el+Math.max(0,cL)*.2*run;P.rootY=C.FLIGHT_LIFT*run*Math.abs(sL);P.hPitch=-P.lean*.5;}
+function addCrouch(P,c,t){if(!c)return;const C=CONFIG;P.lLeg+=C.CROUCH_HIP*c;P.rLeg+=C.CROUCH_HIP*c;P.lKnee+=C.CROUCH_KNEE*c;P.rKnee+=C.CROUCH_KNEE*c;
+ P.lean+=C.CROUCH_LEAN*c;P.hPitch-=C.CROUCH_LEAN*c*1.1;P.lArm+=.5*c;P.rArm+=.5*c;P.lElb+=.7*c;P.rElb+=.7*c}
+function addScared(P,s,t){if(!s)return;P.lean+=.15*s;P.shrug+=.15*s;P.lKnee+=.15*s;P.rKnee+=.15*s;P.lLeg+=.1*s;P.rLeg+=.1*s;
+ P.hYaw+=Math.sin(t*1.7)*.55*s;P.hPitch+=.12*s;P.lArm+=.15*s;P.rArm+=.15*s;P.lElb+=.55*s;P.rElb+=.55*s;
+ const tr=Math.sin(t*37)*.012*s;P.lean+=tr;P.twist+=Math.sin(t*41)*.015*s;P.hipRoll+=tr}
+function poseSit(P,t){const C=CONFIG,br=Math.sin(t*1.1)*.02;
+ P.plant=0;P.rootY=-C.SIT_DROP*C.CHAR_HEIGHT/1.78;P.lLeg=P.rLeg=C.SIT_HIP;P.lKnee=P.rKnee=C.SIT_KNEE;P.lean=.18+br;P.hPitch=.45;P.lElb=P.rElb=.3;P.shrug=-.05;P.hipRoll=0}
+function poseLying(P,t){const br=Math.sin(t*1.2)*.01;P.plant=0;P.pitch=CONFIG.LYING_PITCH;P.rootY=CONFIG.LYING_LIFT;P.lLeg=.1;P.rLeg=-.05;P.lKnee=.1;P.rKnee=.15;
+ P.lArm=.0;P.rArm=.0;P.lElb=.2;P.rElb=.2;P.hPitch=.05+br;P.hYaw=.2}
+// specials: returns {ik:{L,R}, done}
+function special(c,S,t,P0){const n=c.sp.name,o={tied:0,done:false};
+ switch(n){
+ case'sitting tied':poseSit(S,t);o.tied=1;break;
+ case'struggle':{const i=c.struggle,w=6+8*i,s=Math.sin(t*w),s2=Math.sin(t*w*.5);poseSit(S,t);o.tied=1;o.jit=i*.06*s;
+  S.lean+=s*.12*i;S.twist+=s2*.3*i;S.hYaw=s*.5*i;S.roll=s2*.08*i;S.rootY+=Math.abs(s)*.03*i;S.shrug=.1*i*s;S.hPitch=.4-.2*i*Math.abs(s);break}
+ case'freed':{const u=t/2.8,e=smooth(clamp((u-.3)/.7,0,1));const A=mk();poseSit(A,t);lerpP(S,A,P0,e);o.tied=clamp(1-t/.5,0,1);
+  S.lElb=S.rElb=.4;S.lean+=Math.sin(e*Math.PI)*.35;S.lKnee+=Math.sin(e*Math.PI)*.4;o.done=u>=1;break}
+ case'hit':{const u=clamp(t/.5,0,1);S.plant=1;S.lean=-.3*u;S.hipYaw=.3*u;S.lArm=-.9*u;S.rArm=-.6*u;S.lElb=S.rElb=.6*u;S.lLeg=.3*u;S.rLeg=-.2*u;S.lKnee=S.rKnee=.3*u;S.hPitch=-.3*u;
+  if(t>.5)c.setSpecial('fall');break}
+ case'fall':{const u=clamp(t/.7,0,1);S.plant=1-u;S.pitch=CONFIG.LYING_PITCH*u*u;S.rootY=CONFIG.LYING_LIFT*u;S.lArm=-.5;S.rArm=-.5;S.lElb=S.rElb=.4;S.lLeg=.2;S.rLeg=-.1;S.lKnee=S.rKnee=.3;
+  if(t>.7)c.setSpecial('lying');break}
+ case'lying':poseLying(S,t);break;
+ case'get up':{const u=smooth(clamp(t/1.8,0,1)),A=mk();poseLying(A,0);lerpP(S,A,P0,u);const b=Math.sin(u*Math.PI);S.lean+=b*.5;S.lKnee+=b*.9;S.rKnee+=b*.9;S.lLeg+=b*.5;S.rLeg+=b*.5;S.plant=u;o.done=t>=1.8;break}
+ case'caught':{S.plant=0;S.rootY=.15;S.lean=.3;S.hPitch=.8;S.lLeg=-.25+Math.sin(t*3)*.15;S.rLeg=-.2+Math.sin(t*3+1)*.15;S.lKnee=S.rKnee=.3;S.lArm=Math.sin(t*2.4)*.2;S.rArm=Math.sin(t*2.4+2)*.2;S.lElb=S.rElb=.2;S.roll=Math.sin(t*2)*.05;S.shrug=-.1;break}
+ case'jump':{const j=c.jm;S.plant=0;
+  if(j.ph==='ant'){const u=clamp(j.t/.15,0,1);S.plant=1;S.lKnee=S.rKnee=.9*u;S.lLeg=S.rLeg=.5*u;S.lean=.3*u;S.lArm=S.rArm=-.6*u}
+  else if(j.ph==='air'){S.lLeg=.7;S.rLeg=.2;S.lKnee=1.1;S.rKnee=.5;S.lArm=S.rArm=-.9;S.lElb=S.rElb=.5;S.lean=.1;S.lAnk=S.rAnk=-.3}
+  else{const u=clamp(j.t/.25,0,1),k=Math.sin(u*Math.PI);S.plant=1;S.lKnee=S.rKnee=.8*k;S.lLeg=S.rLeg=.45*k;S.lean=.25*k;S.lArm=S.rArm=.3*k}break}}
+ return o}
+
+/* ================= BONES ================= */
+const NAMES=['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+function findBones(root){const all=[];root.traverse(o=>{if(o.isBone)all.push(o)});const m={},missing=[];
+ for(const n of NAMES){const strip=o=>o.name.replace(/^.*:/,'').replace(/_\d+$/,'');
+  let b=all.find(o=>strip(o)===n);if(!b)b=all.filter(o=>o.name.includes(n)).sort((a,b)=>a.name.length-b.name.length)[0];
+  if(b)m[n]=b;else missing.push(n)}
+ if(missing.length)console.warn('Missing bones:',missing);return{m,missing,all}}
+const _q=new Q(),_q2=new Q(),_v=new V(),_v2=new V(),_v3=new V();
+
+/* ================= CONTROLLER ================= */
+class CharacterController{
+ constructor(model,o={}){this.o=o;this.scene=o.scene;this.world=o.world||{meshes:[]};this.root=new THREE.Group();this.body=new THREE.Group();this.root.add(this.body);this.body.add(model);this.model=model;
+  this.on={};this.state='idle';this.sp=null;this.forced=null;this.struggle=0;this.t=0;this.phase=0;this.speed=0;this.yaw=0;this.vy=0;this.grounded=true;this.jm=null;
+  this.vel=new V();this.iw={L:0,R:0};this.lookYaw=0;this.lookPitch=0;this.W={idle:1,walk:0,run:0};this.cr=0;this.sc=0;this.specW=0;this.S=mk();this.P=mk();this.P0=mk();this.Pw=mk();this.Pr=mk();
+  this.light=false;this.hands=false;this.bindMode=0;this.reachTarget=null;this.partnerPoint=null;this.remote=null;this.contact=0;this.turning=false;this.yawRate=0;this.fp=false;this.ikDbg=[];
+  // normalize scale: height->CHAR_HEIGHT, feet at y=0
+  const bb=new THREE.Box3().setFromObject(model);const s=CONFIG.CHAR_HEIGHT/(bb.max.y-bb.min.y||1);model.scale.multiplyScalar(s);
+  this.body.updateMatrixWorld(true);bb.setFromObject(model);model.position.y-=bb.min.y;model.position.x-=(bb.min.x+bb.max.x)/2;model.position.z-=(bb.min.z+bb.max.z)/2;this.body.updateMatrixWorld(true);
+  model.traverse(o=>{if(o.isMesh||o.isSkinnedMesh){o.frustumCulled=false}});
+  const f=findBones(model);this.B=f.m;this.missing=f.missing;this.rigged=!!(this.B.Hips&&this.B.LeftUpLeg&&this.B.RightUpLeg);
+  if(this.rigged)this.initRig();this.root.add(this.body);
+  this.spot=new THREE.SpotLight(0xffeedd,0,14,.5,.5,1);if(this.scene){this.scene.add(this.spot,this.spot.target)}
+  if(DBG&&this.scene){for(let i=0;i<2;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.04),new THREE.MeshBasicMaterial({color:i?0x00ff00:0xff0000,depthTest:false}));m.visible=false;m.renderOrder=99;this.scene.add(m);this.ikDbg.push(m)}}}
+ /* ---- rig init ---- */
+ initRig(){const B=this.B,H=B.Hips;this.order=[];const map=new Map();
+  H.traverse(b=>{if(!b.isBone)return;const r={b,rest:b.quaternion.clone(),par:map.get(b.parent)||null,W:new Q(),D:new Q(),has:false};map.set(b,r);this.order.push(r)});this.map=map;
+  const bq=this.body.getWorldQuaternion(new Q()).invert().multiply(H.parent.getWorldQuaternion(new Q()));this.baseQ=bq;
+  const inB=b=>this.body.worldToLocal(b.getWorldPosition(new V()));
+  // facing check: toe must be at +Z of foot
+  if(B.LeftToeBase&&B.LeftFoot&&inB(B.LeftToeBase).z<inB(B.LeftFoot).z){this.model.rotation.y=Math.PI;this.body.updateMatrixWorld(true);console.warn('Model faced -Z; rotated 180');
+   this.baseQ.copy(this.body.getWorldQuaternion(new Q()).invert().multiply(H.parent.getWorldQuaternion(new Q())))}
+  this.sL=B.LeftArm?Math.sign(inB(B.LeftArm).x-inB(H).x)||1:1;this.compute();
+  // arm rest drop: store original rest + drop axis once; armRest() applies it exactly once (and can be re-applied live from the sliders)
+  for(const[n,c]of[['LeftArm','LeftForeArm'],['RightArm','RightForeArm']]){if(!B[n]||!B[c])continue;const dir=inB(B[c]).sub(inB(B[n])).normalize(),ax=new V().crossVectors(dir,new V(0,-1,0)).normalize();
+   const r=map.get(B[n]);r.rest0=r.rest.clone();r.armAx=ax}
+  this.armRest(1);
+  this.compute();this.body.updateMatrixWorld(true);
+  this.lowRest=Math.min(...['LeftFoot','RightFoot','LeftToeBase','RightToeBase'].filter(n=>B[n]).map(n=>B[n].getWorldPosition(_v).y));
+  const len=(a,b)=>B[a]&&B[b]?B[a].getWorldPosition(new V()).distanceTo(B[b].getWorldPosition(new V())):.3;
+  this.len={L:[len('LeftArm','LeftForeArm'),len('LeftForeArm','LeftHand')],R:[len('RightArm','RightForeArm'),len('RightForeArm','RightHand')]};
+  if(DBG)console.log('BONES found:',Object.keys(B).length+'/'+NAMES.length,'missing:',this.missing,'sideL',this.sL)}
+ compute(){for(const r of this.order){const Wp=r.par?r.par.W:this.baseQ;
+   if(r.has)r.b.quaternion.copy(_q.copy(Wp).invert().multiply(r.D).multiply(Wp).multiply(r.rest));else r.b.quaternion.copy(r.rest);r.W.copy(Wp).multiply(r.b.quaternion)}}
+ rot(n,ax,a){const b=this.B[n];if(!b||!a)return;const r=this.map.get(b);r.has=true;r.D.premultiply(_q2.setFromAxisAngle(ax,a))}
+/* ---- arm rest pose (drop applied exactly once) + bind-pose viewer ---- */
+ armRest(k=1){if(!this.rigged)return;const B=this.B,Wm=new Map();
+  for(const r of this.order){const Wp=r.par?Wm.get(r.par):this.baseQ;Wm.set(r,new Q().copy(Wp).multiply(r.rest))}
+  for(const[n,sg]of[['LeftArm',1],['RightArm',-1]]){const r=B[n]&&this.map.get(B[n]);if(!r||!r.armAx)continue;const Wp=r.par?Wm.get(r.par):this.baseQ;
+   const drop=new Q().setFromAxisAngle(r.armAx,CONFIG.ARM_REST_DROP*k),gap=new Q().setFromAxisAngle(AZ,sg*this.sL*CONFIG.ARM_SIDE_GAP*k),R=gap.multiply(drop);
+   r.rest.copy(r.rest0).premultiply(new Q().copy(Wp).invert().multiply(R).multiply(Wp))}
+  this.compute()}
+ setBind(m){this.bindMode=m;this.armRest(m===2?0:1);if(!m&&this.skel)this.skel.visible=false;if(!m)this.compute()}
+ animateBind(){const B=this.B;for(const r of this.order){r.has=false;r.D.identity()}this.compute();
+  this.body.rotation.set(0,0,0);this.body.position.y=0;this.root.updateMatrixWorld(true);
+  let low=1e9;for(const n of['LeftFoot','RightFoot','LeftToeBase','RightToeBase'])if(B[n])low=Math.min(low,B[n].getWorldPosition(_v).y-this.root.position.y);
+  this.body.position.y=this.lowRest-low;this.root.updateMatrixWorld(true);this.hipsW=B.Hips.getWorldPosition(new V());this.drawSkel()}
+ drawSkel(){if(!this.scene)return;
+  if(!this.skel){const n=this.order.filter(r=>r.b.parent&&r.b.parent.isBone).length,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*6),3));
+   this.skel=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x00ff66,depthTest:false,transparent:true}));this.skel.frustumCulled=false;this.skel.renderOrder=98;this.scene.add(this.skel)}
+  const arr=this.skel.geometry.attributes.position.array;let i=0;
+  for(const r of this.order){const p=r.b.parent;if(!p||!p.isBone)continue;p.getWorldPosition(_v).toArray(arr,i);r.b.getWorldPosition(_v2).toArray(arr,i+3);i+=6}
+  this.skel.geometry.attributes.position.needsUpdate=true;this.skel.visible=true}
+ /* ---- pose application ---- */
+ applyPose(P,t){const L=D.LEG,s=this.sL;for(const r of this.order){r.has=false;r.D.identity()}
+  const lean=P.lean*D.LEAN;this.rot('Hips',AX,lean*.3);this.rot('Hips',AY,P.hipYaw*D.TWIST);this.rot('Hips',AZ,P.hipRoll);this.rot('Hips',AZ,P.roll*.5);
+  for(const n of['Spine','Spine1','Spine2']){this.rot(n,AX,lean*.23);this.rot(n,AY,P.twist*D.TWIST/3);this.rot(n,AZ,-P.hipRoll*.3)}
+  this.rot('Neck',AX,(-lean*.5+P.hPitch*.4+this.lookPitch*.4)*D.HEAD);this.rot('Neck',AY,P.hYaw*.4+this.lookYaw*.4);
+  this.rot('Head',AX,(-lean*.4+P.hPitch*.6+this.lookPitch*.6)*D.HEAD);this.rot('Head',AY,P.hYaw*.6+this.lookYaw*.6);this.rot('Head',AZ,-P.roll*.3);
+  for(const[S,sg]of[['Left',1],['Right',-1]]){const l=S==='Left',leg=(l?P.lLeg:P.rLeg)*D.LEG,kn=(l?P.lKnee:P.rKnee)*D.KNEE,ak=(l?P.lAnk:P.rAnk)*D.ANKLE;
+   this.rot(S+'UpLeg',AX,-leg);this.rot(S+'Leg',AX,kn);this.rot(S+'Foot',AX,leg-kn-ak);this.rot(S+'ToeBase',AX,Math.max(0,-ak)*.3);
+   const arm=(l?P.lArm:P.rArm)*D.ARM,el=(l?P.lElb:P.rElb)*D.ELBOW;this.rot(S+'Shoulder',AZ,sg*s*P.shrug);this.rot(S+'Arm',AX,-arm);this.rot(S+'ForeArm',AX,-el)}
+  this.compute()}
+ /* ---- IK (two-bone, world space) ---- */
+ ik(side,T,pole,w){const B=this.B,p=side==='L'?'Left':'Right',A=B[p+'Arm'],F=B[p+'ForeArm'],Hd=B[p+'Hand'];if(!A||!F||!Hd||w<.002)return;
+  const[a,b]=this.len[side],S=A.getWorldPosition(new V()),E=F.getWorldPosition(new V()),d=new V().subVectors(T,S),dist=clamp(d.length(),.05,a+b-.002);d.normalize();
+  const x=(a*a+dist*dist-b*b)/(2*dist),h=Math.sqrt(Math.max(a*a-x*x,0)),pv=pole.clone().addScaledVector(d,-pole.dot(d)).normalize();
+  const el=S.clone().addScaledVector(d,x).addScaledVector(pv,h),wr=S.clone().addScaledVector(d,dist);
+  const aim=(bone,from,cur,des)=>{const qd=new Q().setFromUnitVectors(cur.normalize(),des.normalize()),wq=bone.getWorldQuaternion(new Q()),pq=bone.parent.getWorldQuaternion(new Q());
+   const nl=pq.invert().multiply(qd.multiply(wq));bone.quaternion.slerp(nl,w);bone.updateWorldMatrix(false,true)};
+  aim(A,S,E.clone().sub(S),el.clone().sub(S));const E2=F.getWorldPosition(new V()),H2=Hd.getWorldPosition(new V());aim(F,E2,H2.sub(E2),wr.clone().sub(E2))}
+ rel(f,u,sd){const y=this.yaw,sc=CONFIG.CHAR_HEIGHT/1.78;return this.hipsW.clone().addScaledVector(new V(Math.sin(y),0,Math.cos(y)),f*sc).addScaledVector(AY,u*sc).addScaledVector(new V(-Math.cos(y),0,Math.sin(y)),sd*sc)}
+ /* ---- state / events ---- */
+ emit(n,...a){this.on[n]&&this.on[n](...a)}
+ setSpecial(n){this.sp=n?{name:n,t:0}:null;if(n==='jump')return}
+ setStateByName(n){const f={crouch:0,scared:0,hands:0,move:0};this.forced=null;this.sp=null;
+  const sp=['sitting tied','struggle','freed','hit','fall','lying','get up','caught'];
+  if(sp.includes(n)){this.setSpecial(n);return}
+  if(n==='jump'){this.tryJump(true);return}
+  f.crouch=n.startsWith('crouch')?1:0;f.scared=n.startsWith('scared')?1:0;f.hands=n==='hold hands walk'?1:0;f.move=/walk|run/.test(n)?(n==='run'?2:1):0;this.forced=f}
+ tryJump(force){if(this.grounded&&!this.jm&&!(this.sp&&this.sp.name!=='jump')){this.jm={ph:'ant',t:0}}}
+ /* ---- main update ---- */
+ update(dt,inp){this.t+=dt;if(this.bindMode&&this.rigged){this.animateBind();return}if(this.remote){this.updateRemote(dt);}else this.simulate(dt,inp);this.animate(dt,inp);
+  let n=this.sp?this.sp.name:this.jm?'jump':this.name();if(n!==this.state){const old=this.state;this.state=n;this.emit('onStateChange',n,old)}}
+ name(){const m=this.speed>.15||this.turning;if(this.hands)return'hold hands walk';const p=this.crouch?'crouch ':this.scared?'scared ':'';if(p)return p+(m?'walk':'idle');return m?(this.W.run>.5?'run':'walk'):'idle'}
+ simulate(dt,inp){const f=this.forced,C=CONFIG;this.crouch=f?!!f.crouch:!!inp.crouch;this.scared=f?!!f.scared:!!inp.scared;this.hands=f?!!f.hands:!!inp.hands;
+  let mx=inp.mx||0,my=inp.my||0,mag=Math.min(1,Math.hypot(mx,my)),cy=inp.camYaw||0;
+  if(f&&!f.move){mx=my=0;mag=0}
+  if(this.sp&&this.sp.name!=='jump'){mag=0}
+  let target=mag*(inp.run?C.RUN_SPEED:this.crouch?C.CROUCH_SPEED:C.WALK_SPEED);if(this.crouch&&inp.run)target=mag*C.CROUCH_SPEED*1.3;
+  let dir=new V(Math.sin(cy)*my-Math.cos(cy)*mx,0,Math.cos(cy)*my+Math.sin(cy)*mx);
+  if(f&&f.move){mag=1;target=inp.speedOverride!=null?inp.speedOverride:(f.move===2?C.RUN_SPEED:this.crouch?C.CROUCH_SPEED:C.WALK_SPEED);dir.set(Math.sin(cy),0,Math.cos(cy))}
+  if(dir.lengthSq()>1e-4)dir.normalize();
+  this.speed+=(target-this.speed)*(1-Math.exp(-C.ACCEL*dt));if(target===0&&this.speed<.03)this.speed=0;
+  // yaw
+  let ty=this.yaw;if(this.speed>.1)ty=Math.atan2(dir.x,dir.z);else if(!this.sp){const d=wrap(cy-this.yaw);if(Math.abs(d)>.9)this.turning=true;if(Math.abs(d)<.1)this.turning=false;if(this.turning||this.fp)ty=cy}
+  const dy=wrap(ty-this.yaw),st=clamp(dy,-C.TURN_RATE*dt,C.TURN_RATE*dt);this.yawRate=st/dt;this.yaw+=st;if(Math.abs(dy)<.02)this.turning=false;
+  // jump
+  if(inp.jump&&!this.jmHeld)this.tryJump();this.jmHeld=inp.jump;
+  if(this.jm){this.jm.t+=dt;if(this.jm.ph==='ant'&&this.jm.t>.15){this.jm={ph:'air',t:0};this.vy=C.JUMP_V;this.grounded=false;this.emit('onJump')}else if(this.jm.ph==='land'&&this.jm.t>.25)this.jm=null}
+  // move with wall collision
+  const mv=dir.clone().multiplyScalar(this.speed*dt),p=this.root.position;
+  if(mv.lengthSq()>0)this.collide(mv);p.add(mv);
+  // gravity + ground
+  const hit=this.floorY(p);if(!this.grounded||this.vy>0){this.vy-=C.GRAVITY*dt;p.y+=this.vy*dt;if(hit!=null&&p.y<=hit&&this.vy<=0){p.y=hit;this.vy=0;this.grounded=true;this.emit('onLand');if(this.jm)this.jm={ph:'land',t:0}}}
+  else if(hit!=null){if(hit>p.y||p.y-hit<.5)p.y+=(hit-p.y)*Math.min(1,dt*20);else this.grounded=false}
+  if(hit==null&&this.grounded&&p.y<-5)p.set(0,2,0);
+  this.root.rotation.y=this.yaw;this.vel.copy(mv).divideScalar(dt||1);
+  if(this.sp&&this.sp.name==='caught'&&0){}
+ }
+ floorY(p){const w=this.world;if(!w.meshes.length)return 0;const rc=this.rc||(this.rc=new THREE.Raycaster());rc.set(new V(p.x,p.y+CONFIG.STEP_UP+.1,p.z),new V(0,-1,0));rc.far=this.grounded?1.5:50;
+  const h=rc.intersectObjects(w.meshes,false)[0];this.surface=h?h.object.name||'floor':'';return h?h.point.y:null}
+ collide(mv){const w=this.world;if(!w.meshes.length)return;const rc=this.rc||(this.rc=new THREE.Raycaster()),d=mv.clone().normalize(),len=mv.length(),R=CONFIG.RADIUS,p=this.root.position;
+  for(const h of[.35,.9,1.5]){rc.set(new V(p.x,p.y+h,p.z),d);rc.far=R+len;const i=rc.intersectObjects(w.meshes,false)[0];
+   if(i&&i.face){const n=i.face.normal.clone().transformDirection(i.object.matrixWorld);n.y=0;if(n.lengthSq()<1e-4)continue;n.normalize();if(n.dot(d)>0)n.negate();
+    const pen=R+len-i.distance;mv.addScaledVector(n,Math.max(0,pen)*1.0+(-mv.dot(n)<0?0:0));mv.addScaledVector(n,-Math.min(0,mv.dot(n))*0)}}}
+ /* ---- multiplayer ---- */
+ getState(){const p=this.root.position;return{x:p.x,y:p.y,z:p.z,yaw:this.yaw,speed:this.speed,state:this.state,crouch:!!this.crouch,struggle:this.struggle}}
+ applyRemoteState(s,dt){if(!this.remote){this.remote={...s};this.root.position.set(s.x,s.y,s.z);this.yaw=s.yaw}this.remote.tgt=s;this.update(dt,{})}
+ updateRemote(dt){const s=this.remote.tgt,k=1-Math.exp(-12*dt),p=this.root.position;p.x+=(s.x-p.x)*k;p.y+=(s.y-p.y)*k;p.z+=(s.z-p.z)*k;
+  this.yaw+=wrap(s.yaw-this.yaw)*k;this.speed+=(s.speed-this.speed)*k;this.root.rotation.y=this.yaw;this.struggle=s.struggle||0;this.crouch=s.crouch;
+  if(s.state!==this.remoteName){this.remoteName=s.state;this.setStateByName(s.state==='crouch walk'||s.state==='crouch idle'?s.state:/^(idle|walk|run)$/.test(s.state)?'idle':s.state);if(this.forced)this.forced.move=0}}
+ /* ---- animation ---- */
+ animate(dt,inp){const C=CONFIG,body=this.body;
+  if(this.sp){const prevT=this.sp.t;this.sp.t+=dt}
+  if(!this.rigged){const sp=this.speed,b=Math.abs(Math.sin(this.t*sp*2.5))*.03*Math.min(1,sp);this.phase+=sp*dt;body.position.y=b-(this.crouch?.5:0);body.rotation.x=(sp>3?.2:this.crouch?.3:0)+(this.sp&&/fall|lying/.test(this.sp.name)?-1.5:0);body.rotation.z=Math.sin(this.phase*3)*.03*Math.min(1,sp);return}
+  const sp=this.speed,eff=Math.max(sp,this.turning?Math.abs(this.yawRate)*.12:0),k1=1-Math.exp(-10*dt);
+  this.cr+=((this.crouch?1:0)-this.cr)*k1;this.sc+=((this.scared?1:0)-this.sc)*k1;
+  const i=clamp(1-eff/.5,0,1),r=clamp((eff-C.WALK_SPEED)/(C.RUN_SPEED-C.WALK_SPEED),0,1),wk=Math.max(0,1-i-r);this.W.idle=i;this.W.walk=wk;this.W.run=r;
+  const stride=(C.STRIDE_WALK+(C.STRIDE_RUN-C.STRIDE_WALK)*r)*(1-(1-C.CROUCH_STRIDE_MUL)*this.cr);this.phase+=eff/stride*dt;if(this.phase>1000)this.phase-=1000;
+  const a=this.phase*Math.PI*2,P0=this.P0,Pw=this.Pw,Pr=this.Pr;poseIdle(P0,this.t);
+  if(wk+r>0){const m=clamp(eff/C.WALK_SPEED,.35,1)*(1-.4*this.cr);poseLoco(Pw,a,0,m);lerpP(Pr,Pw,Pw,0);const R=mk();poseLoco(R,a,1,1);const L=mk();poseLoco(L,a,r>0?r:0,m);lerpP(Pw,P0,L,clamp((1-i),0,1));}
+  const P=this.P;if(wk+r>0)lerpP(P,P0,Pw,1);else lerpP(P,P0,P0,0);
+  if(wk+r<=0)for(const k of K)P[k]=P0[k];
+  addCrouch(P,this.cr,this.t);addScared(P,this.sc,this.t);
+  // footsteps
+  if(eff>.3&&!this.sp){const c=Math.floor((a-Math.PI/2)/Math.PI);if(c!==this.contact){this.contact=c;if(this.grounded)this.emit('onFootstep',(c&1)?'R':'L',sp,this.surface||'floor')}}
+  // specials/jump
+  let tied=0,jit=0,want=0;const S=this.S;
+  if(this.sp){const o=special(this,S,this.sp.t,P0);tied=o.tied;jit=o.jit||0;want=1;if(o.done)this.sp=null}
+  else if(this.jm){this.sp0={name:'jump'};special({jm:this.jm,sp:{name:'jump'}},S,0,P0);want=1}
+  this.specW+=(want-this.specW)*(1-Math.exp(-9*dt));if(this.specW<.002&&!want)this.specW=0;
+  const F=this.Pf||(this.Pf=mk());lerpP(F,P,S,this.specW);
+  // look
+  const lyT=this.fp?0:clamp(wrap((inp.camYaw||0)-this.yaw),-C.LOOK_YAW,C.LOOK_YAW),lpT=clamp(inp.camPitch||0,-C.LOOK_PITCH,C.LOOK_PITCH);
+  this.lookYaw+=(lyT*(this.sp?0:1)-this.lookYaw)*k1;this.lookPitch+=(lpT*(this.sp?0:1)-this.lookPitch)*k1;
+  // tremble overall is in addScared. apply FK, plant, then IK
+  this.applyPose(F,this.t);body.rotation.x=F.pitch;body.rotation.z=F.roll*.5;body.position.y=0;this.root.updateMatrixWorld(true);
+  const B=this.B;let low=1e9;for(const n of['LeftFoot','RightFoot','LeftToeBase','RightToeBase'])if(B[n])low=Math.min(low,B[n].getWorldPosition(_v).y-this.root.position.y);
+  const pl=clamp(F.plant,0,1);body.position.y=(this.lowRest-low+C.FOOT_PLANT_OFFSET)*pl+F.rootY;this.root.updateMatrixWorld(true);this.hipsW=B.Hips.getWorldPosition(new V());
+  // IK weights/targets
+  const iwT={L:0,R:0},T={},pole={},y=this.yaw,fw=new V(Math.sin(y),0,Math.cos(y)),sd=(s)=>new V(-Math.cos(y),0,Math.sin(y)).multiplyScalar(s);
+  if(tied){iwT.L=iwT.R=tied;const j=jit;T.L=this.rel(-.16+j,-.1,.04);T.R=this.rel(-.16+j,-.1,-.04);pole.L=pole.R=fw.clone().multiplyScalar(-1).addScaledVector(AY,-.6)}
+  const lightOn=this.light&&!this.sp;if(lightOn){iwT.R=1;T.R=this.rel(.4,.42,-.12);pole.R=sd(-.6).addScaledVector(AY,-1)}
+  const reach=inp.interact&&!this.sp;if(reach){iwT.R=1;T.R=this.reachTarget?this.reachTarget.clone():this.rel(.6,.4,-.1);pole.R=sd(-.5).addScaledVector(AY,-1)}
+  if(this.hands&&!this.sp){iwT.L=1;const sw=Math.sin(a)*.05;T.L=this.partnerPoint?this.partnerPoint.clone().addScaledVector(fw,sw):this.rel(.3+sw,-.05,this.sL*.35*-1+this.sL*.0);pole.L=sd(this.sL*.6).addScaledVector(AY,-1)}
+  for(const s of['L','R']){this.iw[s]+=(iwT[s]-this.iw[s])*(1-Math.exp(-10*dt));if(T[s]){this.lastT=this.lastT||{};this.lastT[s]=T[s];this.lastP=this.lastP||{};this.lastP[s]=pole[s]}
+   if(this.iw[s]>.002&&this.lastT&&this.lastT[s]){this.ik(s,this.lastT[s],this.lastP[s],this.iw[s]);if(DBG&&this.ikDbg.length){const m=this.ikDbg[s==='L'?0:1];m.visible=true;m.position.copy(this.lastT[s])}}else if(DBG&&this.ikDbg.length)this.ikDbg[s==='L'?0:1].visible=false}
+  // flashlight
+  const hand=B.RightHand;if(hand&&this.scene){const sp=this.spot;sp.intensity+=((this.light?3:0)-sp.intensity)*k1;hand.getWorldPosition(sp.position);
+   const lp=inp.camPitch||0,cy=inp.camYaw!=null?inp.camYaw:y;sp.target.position.copy(sp.position).add(new V(Math.sin(cy)*Math.cos(lp),-Math.sin(lp),Math.cos(cy)*Math.cos(lp)).multiplyScalar(3))}}
+ headPos(){return this.B&&this.B.Head?this.B.Head.getWorldPosition(new V()):this.root.position.clone().add(new V(0,1.6,0))}
+}
+
+/* ================= LOADING ================= */
+const loader=new GLTFLoader();
+const loadGLB=u=>new Promise((res,rej)=>loader.load(u,res,undefined,rej));
+async function loadCharacter(url,options={}){const g=await loadGLB(url);const c=new CharacterController(g.scene,options);
+ if(!c.rigged)console.warn(url,'has no skeleton: rigid-mesh fallback');return c}
+
+/* ================= CAMERA ================= */
+class FollowCam{constructor(cam,world){this.cam=cam;this.world=world;this.yaw=0;this.pitch=.25;this.fp=false;this.dist=CONFIG.CAM.DIST;this.rc=new THREE.Raycaster()}
+ update(dt,c){const C=CONFIG.CAM,cp=Math.cos(this.pitch),f=new V(Math.sin(this.yaw)*cp,-Math.sin(this.pitch),Math.cos(this.yaw)*cp);
+  c.model.visible=!this.fp;c.fp=this.fp;
+  if(this.fp){this.cam.position.copy(c.headPos()).addScaledVector(f,C.FP_FORWARD);this.cam.lookAt(this.cam.position.clone().add(f));return}
+  const tg=c.root.position.clone().add(new V(0,C.HEIGHT,0)).addScaledVector(new V(-Math.cos(this.yaw),0,Math.sin(this.yaw)),C.SHOULDER);
+  let dist=C.DIST;if(this.world.meshes.length){this.rc.set(tg,f.clone().negate());this.rc.far=C.DIST+.3;const h=this.rc.intersectObjects(this.world.meshes,false)[0];if(h)dist=Math.max(.3,h.distance-.25)}
+  this.dist+=(dist-this.dist)*(dist<this.dist?1:1-Math.exp(-4*dt));this.cam.position.copy(tg).addScaledVector(f,-this.dist);this.cam.lookAt(tg)}}
+
+/* ================= INPUT ================= */
+const input={mx:0,my:0,run:false,crouch:false,jump:false,interact:false,light:false,camYaw:0,camPitch:.25,speedOverride:null};
+const keys={};addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='KeyC')input.crouch=!input.crouch;if(e.code==='KeyF')toggleLight();if(e.code==='KeyV')toggleView()});addEventListener('keyup',e=>keys[e.code]=0);
+const root=document.documentElement;root.style.setProperty('--s',CONFIG.UI.BTN_SCALE);root.style.setProperty('--a',CONFIG.UI.BTN_ALPHA);
+const knob=document.getElementById('knob');let joyId=null,joyO=null,lookId=null,lastL=null,joyV={x:0,y:0};
+const jz=document.getElementById('joy'),lz=document.getElementById('look');
+jz.onpointerdown=e=>{joyId=e.pointerId;joyO={x:e.clientX,y:e.clientY};knob.style.display='block';knob.style.left=e.clientX+'px';knob.style.top=e.clientY+'px';jz.setPointerCapture(e.pointerId)};
+jz.onpointermove=e=>{if(e.pointerId!==joyId)return;let dx=e.clientX-joyO.x,dy=e.clientY-joyO.y;const R=CONFIG.UI.STICK_RADIUS,l=Math.hypot(dx,dy);if(l>R){dx*=R/l;dy*=R/l}joyV.x=dx/R;joyV.y=-dy/R;knob.style.left=joyO.x+dx+'px';knob.style.top=joyO.y+dy+'px'};
+jz.onpointerup=jz.onpointercancel=e=>{if(e.pointerId===joyId){joyId=null;joyV.x=joyV.y=0;knob.style.display='none'}};
+lz.onpointerdown=e=>{lookId=e.pointerId;lastL={x:e.clientX,y:e.clientY};lz.setPointerCapture(e.pointerId)};
+lz.onpointermove=e=>{if(e.pointerId!==lookId)return;input.camYaw-=(e.clientX-lastL.x)*CONFIG.CAM.SENS;input.camPitch=clamp(input.camPitch+(e.clientY-lastL.y)*CONFIG.CAM.SENS,CONFIG.CAM.PITCH_MIN,CONFIG.CAM.PITCH_MAX);lastL={x:e.clientX,y:e.clientY}};
+lz.onpointerup=lz.onpointercancel=e=>{if(e.pointerId===lookId)lookId=null};
+function mkBtn(label,r,b,mode,key){const d=document.createElement('div');d.className='b';d.textContent=label;d.style.right=r+'px';d.style.bottom=b+'px';document.body.appendChild(d);
+ const set=v=>{input[key]=v;d.classList.toggle('on',v)};
+ if(mode==='hold'){d.onpointerdown=e=>{set(true);d.setPointerCapture(e.pointerId)};d.onpointerup=d.onpointercancel=()=>set(false)}
+ else d.onpointerdown=e=>{e.preventDefault();set(!input[key]);if(key==='light')toggleLight(true)};return d}
+const S=CONFIG.UI.BTN_SCALE*64;
+mkBtn('RUN',16,16,'hold','run');mkBtn('CROUCH',16+S+10,16,'toggle','crouch');mkBtn('JUMP',16,16+S+10,'hold','jump');mkBtn('USE',16+S+10,16+S+10,'hold','interact');mkBtn('LIGHT',16+(S+10)/2,16+2*(S+10),'toggle','light');
+let player,girl;function toggleLight(fromBtn){if(!player)return;if(!fromBtn)input.light=!input.light;player.light=input.light}
+function toggleView(){cam&&(cam.fp=!cam.fp)}
+
+/* ================= PLAYGROUND ================= */
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x05060a);scene.fog=new THREE.FogExp2(0x05060a,.12);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.05,60);
+scene.add(new THREE.HemisphereLight(0x6070a0,0x201810,.55),new THREE.AmbientLight(0x303040,.5));
+const lamp=new THREE.PointLight(0xffa860,.8,10);lamp.position.set(0,2.6,0);scene.add(lamp);
+const world={meshes:[]},cam=new FollowCam(camera,world);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
+let blob;{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,.6)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);
+ blob=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));blob.rotation.x=-Math.PI/2;scene.add(blob)}
+async function buildRoom(){let spawn=new V(0,0,0);
+ try{const g=await loadGLB(CONFIG.ROOM_URL),r=g.scene,bb=new THREE.Box3().setFromObject(r),s=CONFIG.ROOM_HEIGHT/(bb.max.y-bb.min.y||1);r.scale.multiplyScalar(s);r.updateMatrixWorld(true);bb.setFromObject(r);
+  r.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);r.updateMatrixWorld(true);scene.add(r);
+  r.traverse(o=>{if(o.isMesh){o.material.side=THREE.DoubleSide;world.meshes.push(o)}});
+  const rc=new THREE.Raycaster(new V(0,CONFIG.ROOM_HEIGHT-.1,0),new V(0,-1,0)),h=rc.intersectObjects(world.meshes,false)[0];if(h)spawn.copy(h.point)}
+ catch(e){console.warn('Room failed, using flat floor',e);const f=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x222222}));f.rotation.x=-Math.PI/2;scene.add(f);f.updateMatrixWorld(true);world.meshes.push(f)}
+ return spawn}
+
+/* ================= DEBUG UI ================= */
+const panel=document.getElementById('panel'),$=id=>document.getElementById(id),
+ STATES=['free control','idle','walk','run','crouch idle','crouch walk','scared idle','scared walk','hold hands walk','sitting tied','struggle','freed','hit','fall','get up','caught','jump'],
+ ONE=['freed','get up','jump'];   // one-shot states: replayed in a loop so the chosen state stays on screen
+let selState=null,holdT=0;
+const f1=v=>(+v).toFixed(1),spd=d=>f1(input.speedOverride!=null?input.speedOverride:d);
+const DESC={'free control':()=>'free control: joystick / WASD, RUN, CROUCH, JUMP buttons','idle':()=>'idle: standing still, breathing, weight shift',
+ 'walk':()=>`walk: forward at ${spd(CONFIG.WALK_SPEED)} m/s`,'run':()=>`run: forward at ${spd(CONFIG.RUN_SPEED)} m/s`,
+ 'crouch idle':()=>'crouch idle: knees bent, leaning forward, standing still','crouch walk':()=>`crouch walk: sneaking at ${spd(CONFIG.CROUCH_SPEED)} m/s`,
+ 'scared idle':()=>'scared idle: hunched, trembling, head darting','scared walk':()=>`scared walk: hunched walk at ${spd(CONFIG.WALK_SPEED)} m/s`,
+ 'hold hands walk':()=>`hold hands walk: left hand reaches the girl's hand, ${spd(CONFIG.WALK_SPEED)} m/s`,'sitting tied':()=>'sitting tied: seated, hands tied behind the back',
+ 'struggle':()=>`struggle: pulling at the ropes, strength ${f1($('stg').value*10)}/10 (slider)`,'freed':()=>'freed: ropes off, stands up (replays every second)',
+ 'hit':()=>'hit: stumbles, falls, then stays lying','fall':()=>'fall: drops to the floor and stays lying','get up':()=>'get up: rises from the floor (replays)',
+ 'caught':()=>'caught: limp body being dragged','jump':()=>'jump: jumps again and again (replays)'};
+panel.innerHTML=`<div id="dbg"></div><select id="st">${STATES.map(s=>`<option>${s}</option>`).join('')}</select><div id="sd" style="color:#fc8;margin:2px 0 6px"></div>
+speed<input id="spd" type="range" min="0" max="5" step=".1" value="1.6">struggle<input id="stg" type="range" min="0" max="1" step=".01" value="0">
+<span id="adl"></span><input id="ad" type="range" min="0" max="1.2" step=".01"><span id="agl"></span><input id="ag" type="range" min="-.3" max=".4" step=".01">
+<button id="bp"></button><div id="dir"></div><button id="vw">Third / First person</button>`;
+const BPT=['Show bind pose / T-test: OFF','Bind pose: ON (rest pose, arms dropped) - tap to see raw model','Bind pose: ON (raw model pose) - tap to turn off'];
+function refreshDesc(){$('sd').textContent=(DESC[$('st').value]||(()=>''))()}
+function refreshArm(){$('adl').textContent='ARM_REST_DROP '+CONFIG.ARM_REST_DROP.toFixed(2)+' rad';$('agl').textContent='ARM_SIDE_GAP '+CONFIG.ARM_SIDE_GAP.toFixed(2)+' rad'}
+$('ad').value=CONFIG.ARM_REST_DROP;$('ag').value=CONFIG.ARM_SIDE_GAP;refreshArm();$('bp').textContent=BPT[0];refreshDesc();
+document.getElementById('gear').onclick=()=>panel.style.display=panel.style.display==='block'?'none':'block';if(DBG)panel.style.display='block';
+function setBindUI(m){player.setBind(m);$('bp').textContent=BPT[m]}
+$('st').onchange=e=>{const v=e.target.value;if(player.bindMode)setBindUI(0);selState=v==='free control'?null:v;holdT=0;
+ if(v==='free control'){player.forced=null;player.sp=null}else player.setStateByName(v);refreshDesc()};
+$('spd').oninput=e=>{input.speedOverride=+e.target.value;refreshDesc()};$('stg').oninput=e=>{player.struggle=+e.target.value;refreshDesc()};$('vw').onclick=toggleView;
+$('ad').oninput=e=>{CONFIG.ARM_REST_DROP=+e.target.value;refreshArm();player.armRest(player.bindMode===2?0:1)};
+$('ag').oninput=e=>{CONFIG.ARM_SIDE_GAP=+e.target.value;refreshArm();player.armRest(player.bindMode===2?0:1)};
+$('bp').onclick=()=>setBindUI((player.bindMode+1)%3);
+// flip buttons for the direction signs (D = CONFIG.DIR): tap to flip a limb that bends the wrong way
+for(const k of Object.keys(D)){const b=document.createElement('button');b.style.width='48%';const t=()=>b.textContent=k+' '+(D[k]>0?'+1':'-1');t();b.onclick=()=>{D[k]=-D[k];t()};$('dir').appendChild(b)}
+
+/* ================= MAIN ================= */
+(async()=>{const spawn=await buildRoom();
+ player=await loadCharacter(CONFIG.CHAR_URL,{scene,world});scene.add(player.root);player.root.position.copy(spawn);
+ player.on.onFootstep=(s,sp,surf)=>{};player.on.onJump=()=>{};player.on.onLand=()=>{};player.on.onStateChange=(n)=>{};
+ try{girl=await loadCharacter(CONFIG.GIRL_URL,{scene,world});scene.add(girl.root);girl.root.position.copy(spawn).add(new V(1,0,0))}catch(e){console.warn('Girl model not loaded',e)}
+ let last=performance.now(),fr=0,acc=0,fps=0,gs={};
+ renderer.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;fr++;acc+=dt;if(acc>.5){fps=Math.round(fr/acc);fr=0;acc=0}
+  let kx=(keys.KeyD?1:0)-(keys.KeyA?1:0),ky=(keys.KeyW?1:0)-(keys.KeyS?1:0);input.mx=joyV.x||kx;input.my=joyV.y||ky;if(keys.ShiftLeft)input.run=true;else if(!keys.ShiftLeft&&input._k){input.run=false}input._k=!!keys.ShiftLeft;if(keys.Space)input.jump=true;else if(!input.jump||keys.Space===0)input.jump=input.jump&&!!document.querySelector('.b.on');
+  input.interact=input.interact||!!keys.KeyE;if(keys.KeyE===0){input.interact=false;keys.KeyE=undefined}
+  cam.yaw=input.camYaw;cam.pitch=input.camPitch;input.camYaw=cam.yaw;
+  player.partnerPoint=girl?girl.root.position.clone().add(new V(0,.85,0)):null;
+  if(selState&&ONE.includes(selState)&&!player.sp&&!player.jm&&!player.bindMode){holdT+=dt;if(holdT>.9){player.setStateByName(selState);holdT=0}}else holdT=0;
+  player.update(dt,input);
+  if(girl){const s=player.getState(),a=player.root.position,tx=a.x-Math.cos(player.yaw)*-.8,tz=a.z+Math.sin(player.yaw)*-.8;girl.applyRemoteState({x:tx*.0+a.x+Math.cos(player.yaw)*-.8,y:s.y,z:a.z-Math.sin(player.yaw)*-.8*-1,yaw:s.yaw,speed:s.speed,state:s.state,crouch:s.crouch,struggle:0},dt)}
+  cam.update(dt,player);blob.position.set(player.root.position.x,player.root.position.y+.02,player.root.position.z);blob.visible=!cam.fp;
+  lamp.position.x=player.root.position.x;lamp.position.z=player.root.position.z;
+  $('dbg').textContent=`FPS ${fps}\nmode: ${selState||'free control'}${player.bindMode?' (bind pose)':''}\nstate: ${player.state}\nbones missing: ${player.missing.length?player.missing.join(','):'none'}\nrigged: ${player.rigged}`;
+  renderer.render(scene,camera)});
+ window.player=player;window.girl=girl;window.loadCharacter=loadCharacter})();
+</script></body></html>

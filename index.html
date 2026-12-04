@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Horror Couple</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+  #cover{position:fixed;inset:0;z-index:50;background:#000;color:#cdbfa6;display:none;align-items:center;justify-content:center;flex-direction:column;
+         font:18px/1.5 Georgia,serif;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+  #cover small{display:block;margin-top:14px;font-size:12px;letter-spacing:.08em;opacity:.65;text-transform:none;max-width:80vw}
+  #toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:rgba(20,10,10,.88);color:#e8c9a0;
+         padding:10px 18px;border:1px solid #6a2a2a;border-radius:6px;font:14px Georgia,serif;display:none}
+  #end button,#cover button{margin-top:24px;padding:14px 34px;font:inherit;font-size:16px;letter-spacing:.2em;color:#fff;background:rgba(232,201,143,.15);border:1px solid #e8c98f;border-radius:6px}
+</style>
+</head>
+<body>
+<div id="cover"></div>
+<div id="toast"></div>
+<script>
+/* =====================================================================
+   GAME SHELL - runs the whole game as one flow:
+     menu.html (menu + lobby + PeerJS room)  ->  forest.html (Scene 1 + 2)  ->  house.html (Scene 3)
+   - the menu page stays alive (hidden, graphics released) because it owns the PeerJS connection
+   - every scene runs in its own iframe so only ONE WebGL scene is in memory at a time
+   Test shortcuts (bot mode, no menu):  ?start=forest   ?start=house      Debug overlays:  ?debug
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const PASS = location.search || '';
+const QS = new URLSearchParams(location.search);
+const S = { frames:{}, stage:'menu', session:null, conn:null, hooked:false };
+
+function cover(html, small){ const c = $('cover'); c.innerHTML = html + (small ? '<small>'+small+'</small>' : ''); c.style.display = 'flex'; }
+function uncover(){ $('cover').style.display = 'none'; }
+let toastT = 0;
+function toast(t, ms = 6000){ const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => e.style.display = 'none', ms); }
+
+function frame(name, src){
+  return new Promise((resolve, reject) => {
+    const f = document.createElement('iframe'); f.id = 'f-' + name; f.setAttribute('allow', 'autoplay; fullscreen; screen-wake-lock; accelerometer; gyroscope'); f.setAttribute('allowfullscreen', '');
+    f.onload = () => resolve(f); f.onerror = () => reject(new Error('Could not load ' + src));
+    f.src = src + PASS; document.body.insertBefore(f, $('cover')); S.frames[name] = f;
+  });
+}
+function drop(name){ const f = S.frames[name]; if (!f) return; try { f.src = 'about:blank'; } catch (e) {} f.remove(); delete S.frames[name]; }
+
+/* the first tap inside the menu also puts the whole game page into fullscreen */
+function wantFullscreen(win){
+  try { win.document.addEventListener('pointerup', () => { try { const el = document.documentElement; if (!document.fullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); } catch (e) {} }, { once:true, capture:true }); } catch (e) {}
+}
+
+/* what the menu decided: who I am, who my partner is, and the live PeerJS connection */
+function readSession(){
+  const w = S.frames.menu && S.frames.menu.contentWindow, n = w && w.__hc && w.__hc.net;
+  if (!n) return botSession();
+  const mode = n.role || 'bot', boyIsMe = mode !== 'join', conn = (mode !== 'bot' && n.conn && n.conn.open) ? n.conn : null;
+  return { mode: conn || mode === 'bot' ? mode : 'bot', role: boyIsMe ? 'boy' : 'girl', conn,
+    names: { boy: boyIsMe ? (n.myName || 'Player') : (n.pName || 'Boy'), girl: boyIsMe ? (mode === 'bot' || !conn ? 'Bot' : (n.pName || 'Girl')) : (n.myName || 'Girl') } };
+}
+function botSession(){ return { mode:'bot', role:'boy', conn:null, names:{ boy:'Player', girl:'Bot' } }; }
+
+function hookConn(){
+  const c = S.conn; if (!c || S.hooked) return; S.hooked = true;
+  try { c.on('close', () => { toast('Your partner disconnected'); }); } catch (e) {}
+}
+
+/* ---------- 1. menu ---------- */
+async function boot(){
+  const start = QS.get('start');
+  if (start === 'forest'){ S.session = botSession(); return toForest(true); }
+  if (start === 'house'){ S.session = botSession(); S.stage = 'forest'; return toHouse(); }
+  cover('Horror Couple', 'Loading…');
+  try {
+    const f = await frame('menu', 'menu.html'); const w = f.contentWindow;
+    w.startScene1 = () => toForest();          // the menu calls this when the host presses CONTINUE
+    wantFullscreen(w); uncover();
+  } catch (e) { cover('Could not load the game', String(e.message || e) + ' - open the page through a web server (not as a file).'); }
+}
+
+/* ---------- 2. forest: Scene 1 (walk) + Scene 2 (monster, teleport) ---------- */
+async function toForest(skipMenu){
+  if (S.stage !== 'menu' && !skipMenu) return; S.stage = 'forest';
+  if (!skipMenu){ S.session = readSession(); S.conn = S.session.conn; hookConn();
+    const m = S.frames.menu; try { m.contentWindow.__hcRelease && m.contentWindow.__hcRelease(); } catch (e) {} m.style.display = 'none'; }
+  cover('The forest', 'Loading…');
+  try { const f = await frame('forest', 'forest.html'); f.contentWindow.onScene2End = () => toHouse(); uncover(); }
+  catch (e) { cover('Could not load the forest', String(e.message || e)); }
+}
+
+/* ---------- 3. house: Scene 3 (wake up tied, rope, free roam) ---------- */
+async function toHouse(){
+  if (S.stage !== 'forest') return; S.stage = 'house';
+  cover('The other world', 'Loading…'); drop('forest');
+  try {
+    const f = await frame('house', 'house.html'), w = f.contentWindow, ses = S.session || botSession();
+    w.onScene3End = info => theEnd(info);
+    uncover();
+    w.startScene3(Date.now(), { role: ses.role, names: ses.names, conn: S.conn });     // Scene 3 shows its own TAP TO WAKE gate
+  } catch (e) { cover('Could not load the house', String(e.message || e)); }
+}
+
+function theEnd(info){
+  const m = (info && info.reason) ? '' : '';
+  cover('To be continued...', '<button id="again">BACK TO MENU</button>');
+  const b = $('again'); if (b) b.onclick = () => { location.href = location.pathname; };
+}
+
+boot();
+</script>
+</body>
+</html>

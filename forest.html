@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Scene 1 + 2 – The Forest</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    font-family:Georgia,'Times New Roman',serif;color:#fff}
+  canvas{display:block;position:fixed;left:0;top:0;touch-action:none}
+  #loading{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%,#2e2c22,#0a0a08);transition:opacity 1.4s}
+  #loading.hide{opacity:0;pointer-events:none}
+  .box{width:min(80vw,460px);text-align:center}
+  .box h1{font-weight:normal;letter-spacing:.35em;font-size:clamp(20px,4vw,30px);margin:0 0 .4em}
+  #status{opacity:.75;font-size:15px;min-height:2.6em;margin:0 0 14px}
+  .barwrap{height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+  #bar{height:100%;width:0;background:#e8c98f;transition:width .25s}
+  #beginBtn{margin-top:28px;padding:16px 38px;font:inherit;font-size:20px;letter-spacing:.2em;color:#fff;
+    background:rgba(232,201,143,.15);border:1px solid #e8c98f;border-radius:40px}
+  #beginBtn:active{background:rgba(232,201,143,.4)}
+  #fade{position:fixed;inset:0;background:#000;z-index:20;pointer-events:none;opacity:1;transition:opacity 3s}
+  #sub{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 7vh);
+    z-index:10;max-width:80vw;text-align:center;font-size:clamp(18px,2.7vw,30px);font-style:italic;line-height:1.35;
+    padding:.35em .9em;border-radius:10px;background:rgba(0,0,0,.35);text-shadow:0 2px 6px #000;
+    opacity:0;transition:opacity .6s;pointer-events:none}
+  #sub.show{opacity:1}
+  #end{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;
+    font-size:clamp(26px,6vw,64px);letter-spacing:.35em;text-indent:.35em;opacity:0;transition:opacity 3s;
+    background:rgba(0,0,0,.45);pointer-events:none;text-shadow:0 0 20px #000}
+  #end.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="loading">
+  <div class="box">
+    <h1>SCENE 1</h1>
+    <p id="status">Loading…</p>
+    <div class="barwrap"><div id="bar"></div></div>
+    <button id="beginBtn" hidden>TAP TO BEGIN</button>
+  </div>
+</div>
+<div id="fade"></div>
+<div id="sub"></div>
+<div id="end">END OF SCENE 1</div>
+
+<!-- Three.js r140 (pinned: it still supports the girl model's spec/gloss materials). Needs Chrome 89+ / Safari 16.4+ for import maps. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.140.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.140.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/* =====================================================================
+   SUBTITLES  –  edit these lines. One appears every SUBTITLE_INTERVAL s.
+   (The last two land after the fog starts thickening on purpose.)
+   ===================================================================== */
+const SUBTITLES = [
+  "Look at the light through the trees.",
+  "I could walk like this forever.",
+  "You always say that.",
+  "And I always mean it.",
+  "Remember the first time we came here?",
+  "You were so nervous you tripped over a root.",
+  "I was not nervous. The root was rude.",
+  "Hold my hand a little tighter.",
+  "I'm not letting go. Not ever.",
+  "It's so quiet today...",
+  "Quiet is good. It's just us.",
+  "Just us.",
+  "...Do you hear that? The birds stopped.",
+  "It's nothing. Keep walking."
+];
+
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  // ---- model files (all inside /models) ----
+  ENV_FILE:  'models/landscape_forest__mountains.glb',
+  GIRL_FILE: 'models/scifi_girl_v_01.glb',
+  BOY_FILE:  'models/3d_character_young_boy.glb',     // <- swap the boy by changing this one filename ('' = capsule placeholder). Rigged avatar: walks with procedural bone animation (see BOY RIG)
+
+  // ---- sizes (world units ~ metres) ----
+  ENV_TARGET_SIZE: Number(Q.get('env')) || 400,  // longest side of the forest after auto-scale. Trees look too small? raise it. Too big? lower it. (or add ?env=250 to the URL to test)
+  GIRL_HEIGHT: 1.65,
+  BOY_HEIGHT:  1.78,
+  GAP: 0.56,                                     // distance between the two characters
+  GIRL_YAW_OFFSET: 0,                   // the girl model faces +X (checked from her foot/toe geometry), so she is turned -90 deg to face forward. Walks sideways/backwards? try 0, Math.PI/2 or Math.PI
+  BOY_YAW_OFFSET:  0,
+
+  // ---- boy rig (procedural skeleton animation; the girl model has NO skeleton so she only gets whole-body motion) ----
+  RIG_ARM_DROP: Number(Q.get('arm')) || 0.476,   // rad: brings the boy's A-pose arms down along his body (applied once)
+  RIG_ARM_GAP:  0.08,                            // rad: arms slightly away from the body
+  RIG_HAND_HOLD: true,                           // boy's left hand reaches the girl's hand
+  RIG_HAND_TARGET: [-0.2, 0.78, 0.0],            // girl-local point (x toward the boy, y up, z forward) where he holds her hand; tune if the hands do not meet
+  RIG_DIR: { LEG:1, KNEE:1, ARM:1, ELBOW:1, LEAN:1, ANKLE:1, TWIST:1, HEAD:1 },   // flip a value to -1 if that limb bends the wrong way (also ?flip=KNEE,ELBOW in the URL)
+  RIG_STRIDE: 0.40,                              // leg swing (rad) for the stroll. 0.40 gives a ~0.56 m step, which matches WALK_SPEED / STEP_RATE so the feet do not slide; bigger = longer steps
+
+  // ---- walking ----
+  WALK_SPEED: 0.9,
+  LEAD_IN: 6,                                    // couple starts this far ahead of the camera start point
+  STEP_RATE: 1.6,                                // steps per second at full speed (bob / footsteps)
+
+  // ---- timeline (seconds after tapping Begin) ----
+  SUBTITLE_START: 3,
+  SUBTITLE_INTERVAL: 5,
+  SUBTITLE_DURATION: 4.2,
+  TENSION_START: 60,                             // fog thickens, birds fade
+  TENSION_RAMP: 14,
+  END_TEXT_AT: 76,
+
+  // ---- camera ----
+  CAM_BACK: 4.6, CAM_UP: 2.1, LOOK_HEIGHT: 1.15,
+  FOV: 58,
+
+  // ---- fog / mood ----
+  FOG_START: 0.0075,                             // FogExp2 density
+  FOG_END: 0.045,
+
+  // ---- performance ----
+  MAX_PIXEL_RATIO: 1.5,
+  TEX_MAX_ENV: 1024,                             // textures bigger than this are shrunk after loading (saves tablet memory)
+  TEX_MAX_CHAR: 1024,
+  SIMPLE_ENV_MATERIALS: true,                    // cheaper Lambert materials for the forest
+  MERGE_FOREST: true,                            // merge ~3700 tiny meshes into a few chunks (huge draw-call saving)
+  MERGE_GRID: 4                                  // chunks per side (for frustum culling)
+};
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const clamp = (x,a,b) => Math.min(b, Math.max(a,x));
+const lerp = (a,b,k) => a + (b-a)*k;
+const sstep = (a,b,x) => { const k = clamp((x-a)/(b-a),0,1); return k*k*(3-2*k); };
+const tick = () => new Promise(r => setTimeout(r, 30));   // lets the loading bar repaint
+
+/* =====================================================================
+   LOADING
+   ===================================================================== */
+const UI = { loading:$('loading'), bar:$('bar'), status:$('status'), begin:$('beginBtn'),
+             fade:$('fade'), sub:$('sub'), end:$('end') };
+function setProgress(p, msg){ UI.bar.style.width = (clamp(p,0,1)*100).toFixed(0) + '%'; if (msg) UI.status.textContent = msg; }
+
+const gltfLoader = new GLTFLoader();
+const fileProgress = {};
+function updateDownloadProgress(){
+  let l=0, t=0;
+  for (const k in fileProgress){ l += fileProgress[k].l; t += fileProgress[k].t; }
+  setProgress(t ? 0.8*Math.min(l/t,1) : 0);
+}
+function loadGLB(url){
+  return new Promise((resolve, reject) => {
+    fileProgress[url] = { l:0, t:1 };
+    gltfLoader.load(url,
+      g => { fileProgress[url].l = fileProgress[url].t; updateDownloadProgress(); resolve(g); },
+      e => { if (e.lengthComputable){ fileProgress[url] = { l:e.loaded, t:e.total }; updateDownloadProgress(); } },
+      err => reject(new Error('Could not load ' + url)));
+  });
+}
+
+/* Shrinks big textures (decoded GLB textures can be 4K each = tablet crash). */
+function shrinkTextures(root, maxSize){
+  const texs = new Set();
+  root.traverse(o => {
+    if (!o.material) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+      for (const k in m){ const v = m[k]; if (v && v.isTexture) texs.add(v); }
+    });
+  });
+  const byImage = new Map();
+  texs.forEach(t => {
+    const im = t.image;
+    const ok = im && im.width && (im instanceof HTMLImageElement || im instanceof HTMLCanvasElement ||
+               (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap));
+    if (!ok || Math.max(im.width, im.height) <= maxSize) return;
+    if (!byImage.has(im)) byImage.set(im, []);
+    byImage.get(im).push(t);
+  });
+  byImage.forEach((list, im) => {
+    const sc = maxSize / Math.max(im.width, im.height);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(im.width*sc));
+    cv.height = Math.max(1, Math.round(im.height*sc));
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+    list.forEach(t => { t.image = cv; t.needsUpdate = true; });
+    if (im.close) im.close();
+  });
+}
+
+/* =====================================================================
+   SCENE SETUP  (renderer, camera, lights, sky, forest preparation)
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, CONFIG.MAX_PIXEL_RATIO);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = false;                    // no shadows (performance)
+document.body.appendChild(renderer.domElement);
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+renderer.domElement.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+const camera = new THREE.PerspectiveCamera(CONFIG.FOV, window.innerWidth/window.innerHeight, 0.1, 3000);
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// Mood colours (calm -> tense)
+const COL = {
+  fogA: new THREE.Color(0xd9c3a0), fogB: new THREE.Color(0x6b747a),
+  topA: new THREE.Color(0x7fa6d0), topB: new THREE.Color(0x3a434b),
+  hemiA: new THREE.Color(0xffe2b8), hemiB: new THREE.Color(0x9fb0c0),
+  sunA: new THREE.Color(0xffc07a), sunB: new THREE.Color(0xb8c4d0)
+};
+
+function buildLights(scene){
+  const hemi = new THREE.HemisphereLight(COL.hemiA.getHex(), 0x4a5a3a, 1.0);
+  const sun = new THREE.DirectionalLight(COL.sunA.getHex(), 2.0);
+  scene.add(hemi, sun, sun.target);
+  return { hemi, sun };
+}
+
+function buildSky(scene){
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, depthTest:false,
+    uniforms: {
+      top: { value: COL.topA.clone() }, hor: { value: COL.fogA.clone() },
+      glowCol: { value: new THREE.Color(0xffb060) }, glow: { value: 0.35 },
+      sunDir: { value: new THREE.Vector3(0,0.2,-1).normalize() }
+    },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 hor; uniform vec3 glowCol; uniform float glow; uniform vec3 sunDir;
+      varying vec3 vP;
+      void main(){
+        float h = clamp(vP.y, 0.0, 1.0);
+        vec3 c = mix(hor, top, pow(h, 0.55));
+        c += glowCol * pow(max(dot(normalize(vP), sunDir), 0.0), 5.0) * glow;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <encodings_fragment>
+      }`
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 12), mat);
+  mesh.frustumCulled = false; mesh.renderOrder = -10;
+  scene.add(mesh);
+  return mesh;
+}
+
+/* Cheaper materials for the forest */
+function simplifyMaterials(root){
+  const cache = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial) return;
+    const m = o.material;
+    let n = cache.get(m);
+    if (!n){
+      n = new THREE.MeshLambertMaterial({
+        color: m.color, map: m.map, alphaMap: m.alphaMap, alphaTest: m.alphaTest,
+        transparent: m.transparent, opacity: m.opacity, side: m.side,
+        vertexColors: m.vertexColors, emissive: m.emissive, emissiveMap: m.emissiveMap
+      });
+      n.name = m.name; cache.set(m, n);
+    }
+    o.material = n;
+  });
+}
+
+/* Auto-scale the forest, centre it, put its lowest point at y = 0 */
+function prepareEnvironment(gltfScene){
+  const holder = new THREE.Group();
+  holder.add(gltfScene);
+  holder.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(holder);
+  let size = box.getSize(new THREE.Vector3());
+  const s = CONFIG.ENV_TARGET_SIZE / Math.max(size.x, size.z);
+  gltfScene.scale.multiplyScalar(s);
+  holder.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(holder);
+  const c = box.getCenter(new THREE.Vector3());
+  holder.position.set(-c.x, -box.min.y, -c.z);
+  holder.updateMatrixWorld(true);
+  return holder;
+}
+
+function collectMeshes(root){
+  const list = [];
+  root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes.position) list.push(o); });
+  return list;
+}
+
+/* ---- find a straight, tree-free, fairly flat corridor to walk along ---- */
+const _ray = new THREE.Raycaster();
+const _n = new THREE.Vector3();
+const faceNY = h => _n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y;
+
+async function findWalkPath(root, meshes, needed){
+  const box = new THREE.Box3().setFromObject(root);
+  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const top = box.max.y + 50, span = top - (box.min.y - 50);
+  const DOWN = new THREE.Vector3(0,-1,0);
+
+  const ground = (x,z) => {
+    _ray.set(new THREE.Vector3(x, top, z), DOWN); _ray.far = span;
+    let best = null;
+    for (const h of _ray.intersectObjects(meshes, false)){
+      if (h.face && faceNY(h) < 0.5) continue;        // ignore walls / trunks
+      if (best === null || h.point.y < best) best = h.point.y;   // lowest upward-facing hit = real ground
+    }
+    return best;
+  };
+  const freeDist = (o, d, maxD) => {
+    _ray.set(o, d); _ray.far = maxD;
+    for (const h of _ray.intersectObjects(meshes, false)){
+      if (h.face && Math.abs(faceNY(h)) > 0.7) continue;          // floors are fine, walls block
+      return h.distance;
+    }
+    return maxD;
+  };
+
+  let best = null;
+  for (let ix = 0; ix < 5; ix++){
+    for (let iz = 0; iz < 5; iz++){
+      const x = c.x + (ix-2)*sz.x*0.14, z = c.z + (iz-2)*sz.z*0.14;
+      const gy = ground(x, z);
+      if (gy === null) continue;
+      for (let k = 0; k < 12; k++){
+        const a = k/12*Math.PI*2;
+        const d = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+        const r = new THREE.Vector3(-d.z, 0, d.x);
+        const O = new THREE.Vector3(x, gy, z);
+        const o1 = O.clone(); o1.y += 1.0;
+        let free = freeDist(o1, d, needed);
+        if (best && free < Math.min(needed, best.free*0.6)) continue;
+        for (const [dy, side] of [[0.45,0],[1.5,0],[1.0,1.2],[1.0,-1.2]]){
+          const o = O.clone().addScaledVector(r, side); o.y += dy;
+          free = Math.min(free, freeDist(o, d, needed));
+        }
+        const e = O.clone().addScaledVector(d, needed);
+        const ge = ground(e.x, e.z);
+        const slope = ge === null ? 99 : Math.abs(ge - gy);
+        const score = Math.min(free, needed) - slope*2;
+        if (!best || score > best.score) best = { score, free, O, d, a, gy };
+      }
+    }
+    await tick();
+  }
+  if (!best){   // fallback: forest centre
+    best = { score:0, free:0, O:new THREE.Vector3(c.x, 0, c.z), d:new THREE.Vector3(0,0,1), a:0, gy:0 };
+  }
+  console.log('[path] free distance', best.free.toFixed(1), 'of', needed.toFixed(1), '| heading', (best.a*57.3).toFixed(0)+'deg');
+
+  // ground height along the centre line, every 0.5 units
+  const step = 0.5, n = Math.ceil(needed/step) + 6;
+  let hs = new Float32Array(n), last = best.gy;
+  for (let i = 0; i < n; i++){
+    const p = best.O.clone().addScaledVector(best.d, i*step);
+    const g = ground(p.x, p.z);
+    hs[i] = g !== null ? g : last; last = hs[i];
+  }
+  for (let pass = 0; pass < 3; pass++){              // smooth
+    const t = hs.slice();
+    for (let i = 1; i < n-1; i++) hs[i] = (t[i-1] + t[i] + t[i+1]) / 3;
+  }
+  return { O:best.O, dir:best.d, angle:best.a, heights:hs, step, length:needed };
+}
+
+/* ---- merge thousands of meshes into a few chunks (per material, per map cell) ---- */
+function mergeEnvironment(root, meshes){
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const N = CONFIG.MERGE_GRID, bs = box.getSize(new THREE.Vector3());
+  const buckets = new Map(), cen = new THREE.Vector3();
+
+  for (const m of meshes){
+    if (m.isSkinnedMesh || m.isInstancedMesh || Array.isArray(m.material)) continue;
+    const g = m.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    g.boundingBox.getCenter(cen).applyMatrix4(m.matrixWorld);
+    const cx = clamp(Math.floor((cen.x-box.min.x)/bs.x*N), 0, N-1);
+    const cz = clamp(Math.floor((cen.z-box.min.z)/bs.z*N), 0, N-1);
+    const key = m.material.uuid + '|' + cx + '|' + cz;
+    let b = buckets.get(key);
+    if (!b){ b = { mat:m.material, items:[] }; buckets.set(key, b); }
+    b.items.push(m);
+  }
+
+  const out = new THREE.Group();
+  const v = new THREE.Vector3(), nm = new THREE.Vector3(), nMat = new THREE.Matrix3();
+  buckets.forEach(b => {
+    let tv = 0, ti = 0;
+    b.items.forEach(m => { const g = m.geometry; tv += g.attributes.position.count; ti += g.index ? g.index.count : g.attributes.position.count; });
+    const useCol = !!b.mat.vertexColors;
+    const P = new Float32Array(tv*3), Nn = new Float32Array(tv*3), U = new Float32Array(tv*2);
+    const C = useCol ? new Float32Array(tv*3).fill(1) : null;
+    const I = tv > 65535 ? new Uint32Array(ti) : new Uint16Array(ti);
+    let vo = 0, io = 0;
+    b.items.forEach(m => {
+      const g = m.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, ca = g.attributes.color;
+      nMat.getNormalMatrix(m.matrixWorld);
+      for (let i = 0; i < pa.count; i++){
+        v.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld);
+        P[(vo+i)*3] = v.x; P[(vo+i)*3+1] = v.y; P[(vo+i)*3+2] = v.z;
+        if (na){ nm.fromBufferAttribute(na, i).applyMatrix3(nMat).normalize(); } else nm.set(0,1,0);
+        Nn[(vo+i)*3] = nm.x; Nn[(vo+i)*3+1] = nm.y; Nn[(vo+i)*3+2] = nm.z;
+        if (ua){ U[(vo+i)*2] = ua.getX(i); U[(vo+i)*2+1] = ua.getY(i); }
+        if (C && ca){ C[(vo+i)*3] = ca.getX(i); C[(vo+i)*3+1] = ca.getY(i); C[(vo+i)*3+2] = ca.getZ(i); }
+      }
+      if (g.index){ for (let i = 0; i < g.index.count; i++) I[io+i] = g.index.getX(i) + vo; io += g.index.count; }
+      else { for (let i = 0; i < pa.count; i++) I[io+i] = vo + i; io += pa.count; }
+      vo += pa.count;
+      g.dispose();
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P,3));
+    geo.setAttribute('normal',   new THREE.BufferAttribute(Nn,3));
+    geo.setAttribute('uv',       new THREE.BufferAttribute(U,2));
+    if (C) geo.setAttribute('color', new THREE.BufferAttribute(C,3));
+    geo.setIndex(new THREE.BufferAttribute(I,1));
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const mesh = new THREE.Mesh(geo, b.mat);
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+  });
+  console.log('[merge]', meshes.length, 'meshes ->', out.children.length, 'draw calls');
+  return out;
+}
+
+/* =====================================================================
+   CHARACTERS
+   ===================================================================== */
+function makePlaceholder(color){
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 1.0, 4, 12), new THREE.MeshLambertMaterial({ color })));
+  g.children[0].position.y = 0.78;
+  return g;
+}
+
+/* Auto-scale to a target height, stand on y = 0, centred on x/z. Returns a holder group. */
+function prepareCharacter(model, targetHeight, yawOffset){
+  shrinkTextures(model, CONFIG.TEX_MAX_CHAR);
+  { const flat = [];   // the girl file contains a flat 4-vertex ground plate (1.6 m wide) that would float under her and skew her bounding box: remove such meshes
+    model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.geometry && o.geometry.attributes.position.count <= 8){ o.geometry.computeBoundingBox(); const sz = o.geometry.boundingBox.getSize(new THREE.Vector3()); if (Math.min(sz.x, sz.y, sz.z) < 0.02 && Math.max(sz.x, sz.y, sz.z) > 0.5) flat.push(o); } });
+    flat.forEach(o => o.parent && o.parent.remove(o)); }
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+      if (m && m.isMeshStandardMaterial){ m.metalness = Math.min(m.metalness, 0.3); m.roughness = Math.max(m.roughness, 0.6); }
+    });
+  });
+  const holder = new THREE.Group(), inner = new THREE.Group();
+  inner.add(model); holder.add(inner);
+  holder.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(model);
+  const h = box.getSize(new THREE.Vector3()).y || 1;
+  model.scale.multiplyScalar(targetHeight / h);
+  holder.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(model);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.set(-c.x, -box.min.y, -c.z);
+  inner.rotation.y = yawOffset;
+  holder.userData.inner = inner;
+  holder.userData.yaw = yawOffset;
+  return holder;
+}
+
+/* =====================================================================
+   BOY RIG  (procedural bone animation for the rigged boy: walk, idle, scared, hand-holding IK)
+   Bone rotations are expressed in the character's own frame (+X = his left, +Y up, +Z forward) and converted to each
+   bone's local space, so no local-axis guessing is needed.
+   ===================================================================== */
+const BoyRig = (() => {
+  const Qn = THREE.Quaternion, V3 = THREE.Vector3, AX = new V3(1,0,0), AY = new V3(0,1,0), AZ = new V3(0,0,1);
+  const K = ['lean','twist','hipYaw','hipRoll','lLeg','rLeg','lKnee','rKnee','lAnk','rAnk','lArm','rArm','lElb','rElb','hPitch','hYaw','shrug','rootY','plant'];
+  const mk = () => { const o = {}; K.forEach(k => o[k] = 0); return o; };
+  const NAMES = ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+  const D = CONFIG.RIG_DIR;
+  (Q.get('flip') || '').split(',').forEach(k => { if (k && k.toUpperCase() in D) D[k.toUpperCase()] = -1; });
+  const _q = new Qn(), _q2 = new Qn();
+
+  function poseIdle(P, t){ const br = Math.sin(t*1.6), sh = Math.sin(t*.45);
+    P.plant = 1; P.lean = .02 + br*.015; P.hPitch = Math.sin(t*.5)*.03; P.hYaw = Math.sin(t*.37)*.06; P.hipRoll = sh*.03;
+    P.lKnee = .04 + Math.max(0,sh)*.05; P.rKnee = .04 + Math.max(0,-sh)*.05; P.lElb = P.rElb = .25 + br*.03; P.lArm = P.rArm = .03*br; P.shrug = br*.02; }
+  function poseWalk(P, a, m){ const sL = Math.sin(a), sR = Math.sin(a+Math.PI), cL = Math.cos(a), cR = Math.cos(a+Math.PI), L = CONFIG.RIG_STRIDE;
+    P.plant = 1; P.lLeg = sL*L*m; P.rLeg = sR*L*m;
+    P.lKnee = (.08 + .9*Math.pow(Math.max(0,cL),1.5))*m; P.rKnee = (.08 + .9*Math.pow(Math.max(0,cR),1.5))*m;
+    P.lAnk = .25*Math.max(0,sL) - .5*Math.max(0,-sL); P.rAnk = .25*Math.max(0,sR) - .5*Math.max(0,-sR);
+    P.hipYaw = sL*.12*m; P.twist = -sL*.15*m; P.hipRoll = Math.cos(a)*.03; P.lean = .04;
+    P.lArm = -sL*.5*m; P.rArm = -sR*.5*m; P.lElb = P.rElb = .25; P.hPitch = -.02; }
+  function addScared(P, s, t){ if (!s) return;
+    P.lean += .15*s; P.shrug += .15*s; P.lKnee += .15*s; P.rKnee += .15*s; P.lLeg += .1*s; P.rLeg += .1*s;
+    P.hYaw += Math.sin(t*1.7)*.55*s; P.hPitch += .12*s; P.lArm += .15*s; P.rArm += .15*s; P.lElb += .55*s; P.rElb += .55*s;
+    const tr = Math.sin(t*37)*.012*s; P.lean += tr; P.twist += Math.sin(t*41)*.015*s; P.hipRoll += tr; }
+  const lerpP = (o,a,b,t) => { for (const k of K) o[k] = a[k] + (b[k]-a[k])*t; return o; };
+
+  class Rig {
+    constructor(holder){
+      this.holder = holder; this.inner = holder.userData.inner;
+      const bones = []; this.inner.traverse(o => { if (o.isBone) bones.push(o); }); this.B = {}; const missing = [];
+      for (const n of NAMES){ const strip = o => o.name.replace(/^.*:/,'').replace(/_\d+$/,''); let b = bones.find(o => strip(o) === n);
+        if (!b) b = bones.filter(o => o.name.includes(n)).sort((x,y) => x.name.length - y.name.length)[0]; if (b) this.B[n] = b; else missing.push(n); }
+      this.ok = !!(this.B.Hips && this.B.LeftUpLeg && this.B.RightUpLeg && this.B.LeftArm && this.B.LeftForeArm && this.B.LeftHand);
+      if (missing.length) console.warn('[BoyRig] missing bones:', missing.join(','));
+      if (!this.ok) return;
+      holder.updateMatrixWorld(true);
+      const H = this.B.Hips; this.order = []; this.map = new Map();
+      H.traverse(b => { if (!b.isBone) return; const r = { b, rest:b.quaternion.clone(), par:this.map.get(b.parent)||null, W:new Qn(), D:new Qn(), has:false }; this.map.set(b, r); this.order.push(r); });
+      this.baseQ = this.inner.getWorldQuaternion(new Qn()).invert().multiply(H.parent.getWorldQuaternion(new Qn()));
+      const inB = b => this.inner.worldToLocal(b.getWorldPosition(new V3()));
+      this.sL = Math.sign(inB(this.B.LeftArm).x - inB(H).x) || 1;
+      this.compute();
+      for (const [n,c] of [['LeftArm','LeftForeArm'],['RightArm','RightForeArm']]){ const B = this.B; if (!B[n] || !B[c]) continue;
+        const dir = inB(B[c]).sub(inB(B[n])).normalize(), r = this.map.get(B[n]); r.rest0 = r.rest.clone(); r.armAx = new V3().crossVectors(dir, new V3(0,-1,0)).normalize(); }
+      this.armRest();
+      this.inner.updateMatrixWorld(true);
+      this.lowRest = this.lowFoot();
+      const len = (a,b) => this.B[a] && this.B[b] ? this.B[a].getWorldPosition(new V3()).distanceTo(this.B[b].getWorldPosition(new V3())) : .3;
+      this.len = [len('LeftArm','LeftForeArm'), len('LeftForeArm','LeftHand')];
+      this.t0 = performance.now()/1000; this.hw = 0; this.P = mk(); this.P0 = mk(); this.Pw = mk(); this.last = this.t0;
+    }
+    lowFoot(){ let low = 1e9; const v = new V3(); for (const n of ['LeftFoot','RightFoot','LeftToeBase','RightToeBase']) if (this.B[n]){ this.B[n].getWorldPosition(v); this.holder.worldToLocal(v); low = Math.min(low, v.y); } return low; }
+    compute(){ for (const r of this.order){ const Wp = r.par ? r.par.W : this.baseQ;
+      if (r.has) r.b.quaternion.copy(_q.copy(Wp).invert().multiply(r.D).multiply(Wp).multiply(r.rest)); else r.b.quaternion.copy(r.rest);
+      r.W.copy(Wp).multiply(r.b.quaternion); } }
+    rot(n, ax, a){ const b = this.B[n]; if (!b || !a) return; const r = this.map.get(b); r.has = true; r.D.premultiply(_q2.setFromAxisAngle(ax, a)); }
+    armRest(){ const Wm = new Map();   // arm drop applied exactly once, from the stored original rest
+      for (const r of this.order){ const Wp = r.par ? Wm.get(r.par) : this.baseQ; Wm.set(r, new Qn().copy(Wp).multiply(r.rest)); }
+      for (const [n,sg] of [['LeftArm',1],['RightArm',-1]]){ const r = this.B[n] && this.map.get(this.B[n]); if (!r || !r.armAx) continue; const Wp = r.par ? Wm.get(r.par) : this.baseQ;
+        const R = new Qn().setFromAxisAngle(AZ, sg*this.sL*CONFIG.RIG_ARM_GAP).multiply(new Qn().setFromAxisAngle(r.armAx, CONFIG.RIG_ARM_DROP));
+        r.rest.copy(r.rest0).premultiply(new Qn().copy(Wp).invert().multiply(R).multiply(Wp)); }
+      this.compute(); }
+    applyPose(P){ const s = this.sL; for (const r of this.order){ r.has = false; r.D.identity(); }
+      const lean = P.lean*D.LEAN; this.rot('Hips',AX,lean*.3); this.rot('Hips',AY,P.hipYaw*D.TWIST); this.rot('Hips',AZ,P.hipRoll);
+      for (const n of ['Spine','Spine1','Spine2']){ this.rot(n,AX,lean*.23); this.rot(n,AY,P.twist*D.TWIST/3); this.rot(n,AZ,-P.hipRoll*.3); }
+      this.rot('Neck',AX,(-lean*.5 + P.hPitch*.4)*D.HEAD); this.rot('Neck',AY,P.hYaw*.4); this.rot('Head',AX,(-lean*.4 + P.hPitch*.6)*D.HEAD); this.rot('Head',AY,P.hYaw*.6);
+      for (const [S,sg] of [['Left',1],['Right',-1]]){ const l = S === 'Left', leg = (l?P.lLeg:P.rLeg)*D.LEG, kn = (l?P.lKnee:P.rKnee)*D.KNEE, ak = (l?P.lAnk:P.rAnk)*D.ANKLE;
+        this.rot(S+'UpLeg',AX,-leg); this.rot(S+'Leg',AX,kn); this.rot(S+'Foot',AX,leg-kn-ak); this.rot(S+'ToeBase',AX,Math.max(0,-ak)*.3);
+        const arm = (l?P.lArm:P.rArm)*D.ARM, el = (l?P.lElb:P.rElb)*D.ELBOW; this.rot(S+'Shoulder',AZ,sg*s*P.shrug); this.rot(S+'Arm',AX,-arm); this.rot(S+'ForeArm',AX,-el); }
+      this.compute(); }
+    ik(T, pole, w){ const B = this.B, A = B.LeftArm, F = B.LeftForeArm, Hd = B.LeftHand; if (w < .002) return;
+      const [a,b] = this.len, S = A.getWorldPosition(new V3()), d = new V3().subVectors(T,S), dist = clamp(d.length(), .05, a+b-.002); d.normalize();
+      const x = (a*a + dist*dist - b*b)/(2*dist), h = Math.sqrt(Math.max(a*a - x*x, 0)), pv = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+      const el = S.clone().addScaledVector(d,x).addScaledVector(pv,h), wr = S.clone().addScaledVector(d,dist);
+      const aim = (bone, cur, des) => { const qd = new Qn().setFromUnitVectors(cur.normalize(), des.normalize()), wq = bone.getWorldQuaternion(new Qn()), pq = bone.parent.getWorldQuaternion(new Qn());
+        bone.quaternion.slerp(pq.invert().multiply(qd.multiply(wq)), w); bone.updateWorldMatrix(false,true); };
+      aim(A, F.getWorldPosition(new V3()).sub(S), el.clone().sub(S));
+      const E2 = F.getWorldPosition(new V3()), H2 = Hd.getWorldPosition(new V3()); aim(F, H2.sub(E2), wr.clone().sub(E2)); }
+    /* o: { phase, amp(0..1 walking), scared(0..1), headUp(0..1), hands(0..1), press(0..1) } */
+    update(o){ if (!this.ok) return;
+      const now = performance.now()/1000, t = now - this.t0, dt = Math.min(.1, now - this.last); this.last = now;
+      const amp = clamp(o.amp || 0, 0, 1), P = this.P, P0 = this.P0, Pw = this.Pw;
+      poseIdle(P0, t);
+      if (amp > .01){ poseWalk(Pw, (o.phase || 0) + Math.PI/2, 1); /* step length is constant (speed and step rate ramp together); amp only blends idle and walk */ lerpP(P, P0, Pw, amp); } else lerpP(P, P0, P0, 0);
+      addScared(P, o.scared || 0, t); P.hPitch += -.55*(o.headUp || 0);
+      this.applyPose(P);
+      this.holder.updateMatrixWorld(true);
+      this.inner.position.y = 0; this.holder.updateMatrixWorld(true);
+      this.inner.position.y = (this.lowRest - this.lowFoot())*clamp(P.plant, 0, 1); this.holder.updateMatrixWorld(true);
+      const hw = CONFIG.RIG_HAND_HOLD ? (o.hands == null ? 1 : o.hands) : 0; this.hw += (hw - this.hw)*(1 - Math.exp(-dt*5));
+      if (this.hw > .002 && Couple.girl){
+        const g = Couple.girl, ht = CONFIG.RIG_HAND_TARGET, tight = o.press || 0;
+        Couple.girl.updateMatrixWorld(true);
+        const tgt = g.localToWorld(new V3(ht[0] + .03*tight, ht[1], ht[2]));
+        const hq = this.holder.getWorldQuaternion(new Qn()), left = new V3(1,0,0).applyQuaternion(hq), back = new V3(0,0,-1).applyQuaternion(hq);
+        const pole = new V3(0,-1,0).addScaledVector(back, .5).addScaledVector(left, .3);
+        this.ik(tgt, pole, this.hw); }
+    }
+  }
+  return { create: holder => { try { const r = new Rig(holder); return r.ok ? r : null; } catch (e){ console.warn('[BoyRig] disabled:', e); return null; } } };
+})();
+
+const Couple = {
+  girl:null, boy:null,
+  build(scene, girlGLTF, boyGLTF){
+    this.girl = prepareCharacter(girlGLTF ? girlGLTF.scene : makePlaceholder(0xc77d9a), CONFIG.GIRL_HEIGHT, CONFIG.GIRL_YAW_OFFSET);
+    this.boy  = prepareCharacter(boyGLTF  ? boyGLTF.scene  : makePlaceholder(0x3b6ea5), CONFIG.BOY_HEIGHT,  CONFIG.BOY_YAW_OFFSET);
+    scene.add(this.girl, this.boy);
+    this.rig = boyGLTF ? BoyRig.create(this.boy) : null;           // skeleton animation for the boy (null = capsule / no skeleton -> old sway only)
+  },
+  /* center = point on ground between them, fwd = unit heading, phase = walk cycle, amp = 0..1 */
+  setPose(center, fwd, phase, amp){
+    const rx = -fwd.z, rz = fwd.x;                  // right-hand side (as seen from behind)
+    const yaw = Math.atan2(fwd.x, fwd.z);
+    const half = CONFIG.GAP/2;
+    [[this.girl,-1,0],[this.boy,1,0.35]].forEach(([c,side,off]) => {
+      c.position.set(center.x + rx*half*side, center.y, center.z + rz*half*side);
+      const rigged = c === this.boy && this.rig;
+      if (!rigged) c.position.y += Math.abs(Math.sin(phase+off)) * 0.035 * amp;     // step bob (the rigged boy gets his bob from his own legs)
+      c.rotation.y = yaw;
+      const inner = c.userData.inner;                                    // lean + sway (the girl has no skeleton)
+      inner.rotation.set(0.03*amp, c.userData.yaw, rigged ? 0 : Math.sin(phase+off) * 0.025 * amp);
+    });
+    if (this.rig){ this.girl.updateMatrixWorld(true); this.boy.updateMatrixWorld(true); this.rig.update({ phase, amp, scared: 0, hands: 1 }); }
+  }
+};
+
+/* =====================================================================
+   CAMERA   (follow cam + movie sway + drag to look around a little)
+   ===================================================================== */
+const Cam = {
+  yaw:0, pitch:0, yawT:0, pitchT:0, drag:false, lx:0, ly:0, _off:new THREE.Vector3(), _tgt:new THREE.Vector3(),
+  bind(el){
+    el.addEventListener('pointerdown', e => { this.drag = true; this.lx = e.clientX; this.ly = e.clientY; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => {
+      if (!this.drag) return;
+      this.yawT   = clamp(this.yawT   - (e.clientX-this.lx)*0.004, -0.9, 0.9);
+      this.pitchT = clamp(this.pitchT + (e.clientY-this.ly)*0.003, -0.25, 0.3);
+      this.lx = e.clientX; this.ly = e.clientY;
+    });
+    const up = () => { this.drag = false; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  },
+  update(dt, t, center, fwd){
+    const k = 1 - Math.exp(-dt*6);
+    this.yaw += (this.yawT - this.yaw)*k; this.pitch += (this.pitchT - this.pitch)*k;
+    if (!this.drag){ const d = Math.exp(-dt*0.35); this.yawT *= d; this.pitchT *= d; }   // drifts back to centre
+    const back = lerp(CONFIG.CAM_BACK + 1.6, CONFIG.CAM_BACK, sstep(0, 14, t));         // slow gentle push-in at the start
+    const ang = Math.atan2(fwd.x, fwd.z) + Math.PI + this.yaw;
+    this._off.set(Math.sin(ang)*back, CONFIG.CAM_UP + this.pitch*3, Math.cos(ang)*back);
+    this._off.x += Math.sin(t*0.37)*0.14; this._off.y += Math.sin(t*0.53)*0.07; this._off.z += Math.sin(t*0.29)*0.10;
+    camera.position.copy(center).add(this._off);
+    this._tgt.copy(center).addScaledVector(fwd, 1.5); this._tgt.y += CONFIG.LOOK_HEIGHT;
+    camera.lookAt(this._tgt);
+    camera.rotateZ(Math.sin(t*0.31)*0.012);
+  }
+};
+
+/* =====================================================================
+   AUDIO   (all generated with Web Audio – no files needed)
+   ===================================================================== */
+const Sound = {
+  ctx:null, master:null, windGain:null, birdsGain:null, droneGain:null, noiseBuf:null,
+  birdsOn:true, lastTension:-1, lastUpd:0,
+  init(){
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain(); this.master.gain.value = 0.85; this.master.connect(ctx.destination);
+
+    // brown-ish noise buffer
+    const len = ctx.sampleRate*3, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++){ last = (last + 0.02*(Math.random()*2-1))/1.02; d[i] = last*3.5; }
+    this.noiseBuf = buf;
+
+    // wind
+    const wsrc = ctx.createBufferSource(); wsrc.buffer = buf; wsrc.loop = true;
+    const wlp = ctx.createBiquadFilter(); wlp.type = 'lowpass'; wlp.frequency.value = 800;
+    this.windGain = ctx.createGain(); this.windGain.gain.value = 0.22;
+    wsrc.connect(wlp).connect(this.windGain).connect(this.master); wsrc.start();
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.09;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.08; lfo.connect(lfoG).connect(this.windGain.gain); lfo.start();
+    const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.13;
+    const lfo2G = ctx.createGain(); lfo2G.gain.value = 300; lfo2.connect(lfo2G).connect(wlp.frequency); lfo2.start();
+
+    // leaf rustle
+    const rsrc = ctx.createBufferSource(); rsrc.buffer = buf; rsrc.loop = true; rsrc.playbackRate.value = 3;
+    const rbp = ctx.createBiquadFilter(); rbp.type = 'bandpass'; rbp.frequency.value = 3200; rbp.Q.value = 0.7;
+    const rg = ctx.createGain(); rg.gain.value = 0.05;
+    rsrc.connect(rbp).connect(rg).connect(this.windGain); rsrc.start();
+
+    // birds bus
+    this.birdsGain = ctx.createGain(); this.birdsGain.gain.value = 0.25; this.birdsGain.connect(this.master);
+
+    // low tension drone (silent until later)
+    this.droneGain = ctx.createGain(); this.droneGain.gain.value = 0; this.droneGain.connect(this.master);
+    [48, 50.4, 96.5].forEach((f,i) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = i === 2 ? 0.25 : 1; o.connect(g).connect(this.droneGain); o.start();
+    });
+  },
+  start(){ if (!this.ctx) return; this.ctx.resume(); this.birdLoop(); },
+  chirp(t0, f, pan){
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f, t0);
+    o.frequency.exponentialRampToValueAtTime(f*(1.25 + Math.random()*0.4), t0 + 0.07);
+    o.frequency.exponentialRampToValueAtTime(f*0.9, t0 + 0.13);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.5, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+    let node = g;
+    if (ctx.createStereoPanner){ const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); node = p; }
+    o.connect(g); node.connect(this.birdsGain);
+    o.start(t0); o.stop(t0 + 0.16);
+  },
+  birdLoop(){
+    if (!this.birdsOn || !this.ctx) return;
+    const n = 2 + Math.floor(Math.random()*4), base = 2200 + Math.random()*2400, pan = Math.random()*2 - 1;
+    for (let i = 0; i < n; i++) this.chirp(this.ctx.currentTime + i*0.11, base*(1 + (Math.random()-0.5)*0.3), pan);
+    setTimeout(() => this.birdLoop(), 500 + Math.random()*2800);
+  },
+  step(){
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    [[0,0.11],[0.07,0.07]].forEach(([dly, vol]) => {
+      const s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 650;
+      const g = ctx.createGain(), t = ctx.currentTime + dly;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.11);
+      s.connect(f).connect(g).connect(this.master); s.start(t, Math.random()*2, 0.12);
+    });
+  },
+  setTension(k){                                     // 0 = calm .. 1 = tense
+    if (!this.ctx) return;
+    const now = performance.now();
+    if (now - this.lastUpd < 200 || Math.abs(k - this.lastTension) < 0.003) return;
+    this.lastUpd = now; this.lastTension = k;
+    const t = this.ctx.currentTime;
+    this.birdsGain.gain.setTargetAtTime((k < 0.35 ? 1 - k/0.35 : 0)*0.25, t, 0.5);   // birds go silent
+    if (k > 0.4) this.birdsOn = false;
+    this.windGain.gain.setTargetAtTime(0.22 + 0.1*k, t, 0.5);
+    this.droneGain.gain.setTargetAtTime(k*0.10, t, 0.8);
+  },
+  suspend(s){ if (this.ctx) s ? this.ctx.suspend() : this.ctx.resume(); }
+};
+
+/* =====================================================================
+   SUBTITLES
+   ===================================================================== */
+const Subs = {
+  idx:0, hideAt:0,
+  reset(){ this.idx = 0; this.hideAt = 0; UI.sub.classList.remove('show'); },
+  update(t){
+    if (this.idx < SUBTITLES.length && t >= CONFIG.SUBTITLE_START + this.idx*CONFIG.SUBTITLE_INTERVAL){
+      UI.sub.textContent = SUBTITLES[this.idx++];
+      UI.sub.classList.add('show');
+      this.hideAt = t + CONFIG.SUBTITLE_DURATION;
+    }
+    if (this.hideAt && t > this.hideAt){ UI.sub.classList.remove('show'); this.hideAt = 0; }
+  }
+};
+
+/* =====================================================================
+   SCENE MANAGER   (each scene = { name, load(), begin(), update(dt), render(), dispose() })
+   Add Scene2 (the monster) later: define it like Scene1, register it,
+   and call SceneManager.start('scene2') from onSceneEnd().
+   ===================================================================== */
+const SceneManager = {
+  scenes:{}, current:null,
+  register(s){ this.scenes[s.name] = s; },
+  async start(name){
+    if (this.current && this.current.dispose) this.current.dispose();
+    const s = this.scenes[name];
+    await s.load();
+    this.current = s;
+  },
+  update(dt){ if (this.current){ this.current.update(dt); this.current.render(); } },
+  onSceneEnd(name){
+    console.log('[scene finished]', name);
+    if (name === 'scene1'){
+      try { if (typeof window.onScene1End === 'function') window.onScene1End(); } catch(e){ console.error(e); }
+      if (CONFIG.AUTO_SCENE2) startScene2(Date.now());           // for two tablets: call startScene2(sharedTimestamp) yourself and set CONFIG.AUTO_SCENE2 = false
+    }
+  }
+};
+
+/* ---------------------------- SCENE 1 ---------------------------- */
+const Scene1 = {
+  name:'scene1',
+  scene:null, sky:null, lights:null, path:null,
+  started:false, ended:false, t:0, walked:0, phase:0, stepCount:0, sunDir:new THREE.Vector3(),
+  _c:new THREE.Vector3(), _f:new THREE.Vector3(), _col:new THREE.Color(),
+
+  async load(){
+    const sc = this.scene = new THREE.Scene();
+    sc.fog = new THREE.FogExp2(COL.fogA.getHex(), CONFIG.FOG_START);
+    this.sky = buildSky(sc);
+    this.lights = buildLights(sc);
+
+    setProgress(0, 'Downloading models…');
+    const [envG, girlG, boyG] = await Promise.all([
+      loadGLB(CONFIG.ENV_FILE),
+      loadGLB(CONFIG.GIRL_FILE).catch(e => { console.warn(e.message, '- using placeholder'); return null; }),
+      CONFIG.BOY_FILE ? loadGLB(CONFIG.BOY_FILE).catch(e => { console.warn(e.message, '- using placeholder'); return null; }) : Promise.resolve(null)
+    ]);
+
+    setProgress(0.82, 'Scaling the forest…'); await tick();
+    shrinkTextures(envG.scene, CONFIG.TEX_MAX_ENV);
+    if (CONFIG.SIMPLE_ENV_MATERIALS) simplifyMaterials(envG.scene);
+    const env = prepareEnvironment(envG.scene);
+    sc.add(env); this.envRoot = env;
+    const meshes = collectMeshes(env);
+
+    setProgress(0.88, 'Finding a path through the trees…'); await tick();
+    const needed = CONFIG.LEAD_IN + CONFIG.WALK_SPEED*(CONFIG.END_TEXT_AT + 2) + 4;
+    this.path = await findWalkPath(env, meshes, needed);
+
+    if (CONFIG.MERGE_FOREST){
+      setProgress(0.94, 'Optimising for your tablet…'); await tick();
+      const merged = mergeEnvironment(env, meshes);
+      sc.remove(env); sc.add(merged); this.envRoot = merged;
+    }
+
+    setProgress(0.98, 'Preparing characters…'); await tick();
+    Couple.build(sc, girlG, boyG);
+
+    // sun slightly behind-and-beside the couple so they are warmly lit
+    const a = this.path.angle + Math.PI - 0.9;
+    this.sunDir.set(Math.sin(a), 0.32, Math.cos(a)).normalize();
+    this.sky.material.uniforms.sunDir.value.copy(this.sunDir);
+
+    this.placeAll(0);
+    Cam.bind(renderer.domElement);
+    setProgress(1, 'Ready');
+  },
+
+  pathHeight(s){
+    const hs = this.path.heights, f = clamp(s/this.path.step, 0, hs.length-1.001), i = Math.floor(f);
+    return lerp(hs[i], hs[i+1], f - i);
+  },
+
+  placeAll(dt){
+    const p = this.path, s = CONFIG.LEAD_IN + this.walked;
+    this._c.copy(p.O).addScaledVector(p.dir, s); this._c.y = this.pathHeight(s);
+    this._f.copy(p.dir);
+    const amp = this.speedFactor || 0;
+    Couple.setPose(this._c, this._f, this.phase, amp);
+    Cam.update(dt, this.t, this._c, this._f);
+    const gy = this.pathHeight(s) + 0.8;                         // keep camera above the ground
+    if (camera.position.y < gy) camera.position.y = gy;
+  },
+
+  begin(){
+    this.started = true; this.t = 0; this.walked = 0; this.phase = 0; this.stepCount = 0; this.ended = false;
+    Subs.reset();
+    try { S2.preload(); } catch(e){}              // download Scene 2 models while Scene 1 plays
+  },
+
+  update(dt){
+    if (!this.started){ this.placeAll(0); return; }
+    this.t += dt;
+    const t = this.t, C = CONFIG;
+    const tension = sstep(C.TENSION_START, C.TENSION_START + C.TENSION_RAMP, t);
+
+    // walking: ease in at the start, ease out to a stop as the tension peaks
+    const slowStart = C.TENSION_START + C.TENSION_RAMP - 6;
+    this.speedFactor = sstep(0, 3, t) * (1 - sstep(slowStart, slowStart + 6, t));
+    this.walked += C.WALK_SPEED * this.speedFactor * dt;
+    this.phase += dt * this.speedFactor * Math.PI * C.STEP_RATE;
+    const sc = Math.floor(this.phase/Math.PI);
+    if (sc !== this.stepCount){ this.stepCount = sc; if (this.speedFactor > 0.2) Sound.step(); }
+
+    this.placeAll(dt);
+
+    // atmosphere
+    const fog = this.scene.fog;
+    fog.density = lerp(C.FOG_START, C.FOG_END, tension);
+    fog.color.copy(COL.fogA).lerp(COL.fogB, tension);
+    const u = this.sky.material.uniforms;
+    u.hor.value.copy(fog.color); u.top.value.copy(COL.topA).lerp(COL.topB, tension); u.glow.value = 0.35*(1 - tension);
+    this.sky.position.copy(camera.position);
+    const L = this.lights;
+    L.hemi.color.copy(COL.hemiA).lerp(COL.hemiB, tension); L.hemi.intensity = lerp(1.0, 0.5, tension);
+    L.sun.color.copy(COL.sunA).lerp(COL.sunB, tension);    L.sun.intensity = lerp(2.0, 0.35, tension);
+    L.sun.position.copy(this._c).addScaledVector(this.sunDir, 60);
+    L.sun.target.position.copy(this._c);
+
+    Subs.update(t);
+    Sound.setTension(tension);
+
+    if (!this.ended && t >= C.END_TEXT_AT){
+      this.ended = true;
+      if (CONFIG.SCENE1_END_TEXT) UI.end.classList.add('show');
+      UI.sub.classList.remove('show');
+      SceneManager.onSceneEnd(this.name);
+    }
+  },
+
+  render(){
+    this.sky.position.copy(camera.position);
+    renderer.render(this.scene, camera);
+  },
+  dispose(){ /* free geometries/textures here when a later scene replaces this one */ }
+};
+SceneManager.register(Scene1);
+
+/* =====================================================================
+   ======================  SCENE 2 – THE MONSTER  ======================
+   Continuation of Scene 1 inside the SAME forest / SAME three.js scene.
+   Everything is a pure function of the shared clock  t = (Date.now()-startMs)/1000
+   so two tablets that call startScene2(sameTimestamp) show the same cutscene.
+   ===================================================================== */
+const deg = d => d*Math.PI/180;
+const qn = (k, d) => { const v = Q.get(k); return (v !== null && v !== '' && isFinite(Number(v))) ? Number(v) : d; };
+
+Object.assign(CONFIG, {
+  // ---- general ----
+  QUALITY: ['low','medium','high'].includes(Q.get('q')) ? Q.get('q') : 'medium',   // low: no dust, no arcs, no shadow blob, fewer particles   (?q=low)
+  AUTO_SCENE2: true,                // Scene 1's end handler starts Scene 2 automatically
+  SCENE1_END_TEXT: false,           // show "END OF SCENE 1" text (off = one continuous movie)
+  START_T: qn('t', 0),              // ?t=30 jumps to second 30 of Scene 2
+  S2_TEST_WALKED: 45,               // with ?scene2: how far along the path the couple stands (m)
+
+  // ---- model files (inside /models) ----
+  HORSE_FILE:   'models/flying_horse_skeleton.glb',
+  MONSTER_FILE: 'models/tree_man.glb',             // <- swap the monster by changing this one filename
+  TELE_FILE:    'models/sm_teleporter.glb',
+
+  // ---- HORSE ----
+  HORSE_LENGTH: 3.2,                // longest side after auto-scale (m)
+  HORSE_PITCH_DEG: qn('hpitch', -90),   // IF THE HORSE FACES THE WRONG WAY edit these (or add ?hyaw=90&hpitch=0&hroll=0 to the URL).
+  HORSE_YAW_DEG:   qn('hyaw', 180),     // Applied in order: roll, pitch, then yaw. The file lies "rearing" (head along +Y),
+  HORSE_ROLL_DEG:  qn('hroll', 0),      // so the defaults tip it flat and turn it so the head points toward the couple.
+  HORSE_HOVER: 0.55,                // height of the horse's lowest point above the ground when hovering (m)
+  HORSE_FLAP: true,                 // wing flap (vertex bend, see notes). false = no flapping
+  HORSE_WING_LAT: 'x',              // raw-model axis the wings spread along
+  HORSE_WING_UP: 'z',               // raw-model axis the wings flap along
+  HORSE_WING_SIGN: 1,               // -1 if the wings flap downward when they should go up
+  HORSE_WING_AMP: 0.55,             // flap size
+
+  // ---- MONSTER (sits on the horse) ----
+  MONSTER_HEIGHT: 2.4,
+  MONSTER_YAW_DEG: qn('myaw', 0),   // monster faces the couple when 0 (try 180 if he looks away)
+  MONSTER_OFFSET: [0, -0.9, -0.15], // x,y,z from the horse's back centre (y negative = sinks into the back so he looks seated; z + = toward horse head)
+  MONSTER_DIST: 7.6,                // landing distance in front of the couple (m)
+
+  // ---- TELEPORTER ----
+  TELE_HEIGHT: 3.0,
+  TELE_PITCH_DEG: qn('tpitch', -90),// file is Z-up, -90 stands it upright. Lying on its side? try 0 or 90
+  TELE_YAW_DEG: qn('tyaw', 0),
+  TELE_LIFT: qn('tlift', 0),        // raise (+) / lower (-) the teleporter. Sits underground? increase this
+  TELE_DIST: 3.9,                   // distance in front of the couple (m)
+  TELE_STAND_LIFT: 0.2,             // how much higher the couple stand once on the platform (m)
+  TELE_BEAM_COLOR: 0x9fdcff,
+
+  // ---- audio / UI ----
+  S2_SPEECH: true,                  // monster voice via browser SpeechSynthesis (auto-off if unavailable)
+  S2_END_TEXT: 'THE OTHER WORLD',
+  S2_COLD_FOG: 0x4d5f75,            // cold blue-grey fog colour
+  S2_FOG_DENSITY: 0.07,             // fog thickness at peak (Scene 1 ended at 0.045)
+
+  /* ---------------- TIMELINE: seconds from the start of Scene 2 ----------------
+     Phases and one-shot events in ONE array. Change t0/t1 to retime; all code reads from here. */
+  S2_TIMELINE: [
+    { id:'stand',   t0:0,    t1:6    },   // couple stand still, fog thickens, drone fades in
+    { id:'wings',   t0:6,    t1:14   },   // distant wing beats, shadow passes, couple look up
+    { id:'landing', t0:14,   t1:24   },   // horse + monster burst through fog and land
+    { id:'impact',  t0:19.2, t1:19.2 },   //   (event) thud, dust, flash, shake
+    { id:'speak',   t0:24,   t1:44   },   // monster speaks (lines below)
+    { id:'tele',    t0:44,   t1:58   },   // monster raises arm, teleporter appears
+    { id:'teleOn',  t0:46,   t1:49   },   //   (event) light/teleporter rises out of the ground
+    { id:'beamOn',  t0:50,   t1:53.5 },   //   (event) beam turns on and grows
+    { id:'drag',    t0:49,   t1:58   },   //   couple dragged toward the beam
+    { id:'pull',    t0:58,   t1:70   },   // couple enter the beam, stretch, whoosh
+    { id:'sweep',   t0:58.5, t1:66.5 },   //   (event) rising teleport sweep
+    { id:'flash',   t0:65.8, t1:66.8 },   //   (event) white flash
+    { id:'black',   t0:67.0, t1:68.6 },   //   (event) fade to black + silence
+    { id:'tone',    t0:69.0, t1:69.0 },   //   (event) single low tone
+    { id:'title',   t0:70.6, t1:74.5 },   // "THE OTHER WORLD" fades in, then out
+    { id:'done',    t0:77.0, t1:77.0 }    //   (event) window.onScene2End()
+  ],
+
+  // Camera shots (cuts). Each id is a function in SHOT below.
+  S2_SHOTS: [
+    { id:'follow',      t0:0,    t1:6    },
+    { id:'sky',         t0:6,    t1:14   },
+    { id:'descent',     t0:14,   t1:19.2 },
+    { id:'aftermath',   t0:19.2, t1:24   },
+    { id:'shoulder',    t0:24,   t1:29.5 },   // over-the-shoulder behind the couple
+    { id:'lowMonster',  t0:29.5, t1:34   },   // low angle on the monster
+    { id:'hands',       t0:34,   t1:38.5 },   // close-up on the couple's hands
+    { id:'lowMonster2', t0:38.5, t1:46.5 },
+    { id:'wide',        t0:46.5, t1:54   },   // pull back wide
+    { id:'sideTele',    t0:54,   t1:62   },
+    { id:'intoBeam',    t0:62,   t1:99   }
+  ],
+
+  // Subtitles: who = 'monster' | 'boy' | 'girl'
+  S2_LINES: [
+    { t:24.8, dur:3.4, who:'monster', text:'Who allowed you to come here?' },
+    { t:28.8, dur:3.6, who:'monster', text:'How did you two reach this place?' },
+    { t:33.0, dur:2.6, who:'boy',     text:'We... we just lost our way.' },
+    { t:36.0, dur:2.3, who:'girl',    text:'Please, let us go.' },
+    { t:38.7, dur:3.2, who:'monster', text:'No one is allowed to enter this land.' },
+    { t:42.1, dur:3.0, who:'monster', text:'You will not leave.' }
+  ]
+});
+const TL = Object.fromEntries(CONFIG.S2_TIMELINE.map(e => [e.id, e]));
+const hash1 = n => { const s = Math.sin(n*127.1 + 311.7)*43758.5453; return s - Math.floor(s); };   // deterministic noise (same on every tablet)
+const QLOW = CONFIG.QUALITY === 'low', QHIGH = CONFIG.QUALITY === 'high';
+
+/* ---------------- extra DOM: letterbox, flash, grain ---------------- */
+(function buildS2Dom(){
+  const st = document.createElement('style');
+  st.textContent = `
+    .bar{position:fixed;left:0;right:0;height:0;background:#000;z-index:12;pointer-events:none;transition:height 1.6s ease}
+    #barT{top:0} #barB{bottom:0}
+    body.s2 .bar{height:11vh}
+    body.s2 #sub{bottom:calc(env(safe-area-inset-bottom,0px) + 13.5vh)}
+    #sub.m{color:#ffab87;font-style:normal;letter-spacing:.05em;text-shadow:0 0 14px #a02010,0 2px 6px #000;transition:opacity 1.7s}
+    #sub.b{color:#fff} #sub.g{color:#ffd9e6;font-size:.88em}
+    #flash{position:fixed;inset:0;background:#fff;z-index:21;opacity:0;pointer-events:none}
+    #grain{position:fixed;inset:0;width:100vw;height:100vh;z-index:11;pointer-events:none;opacity:.07;mix-blend-mode:overlay;image-rendering:pixelated}
+    #end{transition:opacity 2.2s}`;
+  document.head.appendChild(st);
+  ['barT','barB'].forEach(id => { const d = document.createElement('div'); d.id = id; d.className = 'bar'; document.body.appendChild(d); });
+  const fl = document.createElement('div'); fl.id = 'flash'; document.body.appendChild(fl);
+  const gr = document.createElement('canvas'); gr.id = 'grain'; gr.width = 160; gr.height = 90; document.body.appendChild(gr);
+})();
+UI.flash = $('flash'); UI.grain = $('grain');
+
+/* =====================================================================
+   SCENE 2 AUDIO (Web Audio, builds on Sound.ctx / Sound.master)
+   ===================================================================== */
+const A2 = {
+  ctx:null, bus:null, white:null, rumbleGain:null, nextBeat:0, nextWhoosh:0, nextCrackle:0, lastUpd:0, sweepOn:false,
+  init(){
+    const ctx = this.ctx = Sound.ctx; if (!ctx) return;
+    this.bus = ctx.createGain(); this.bus.connect(Sound.master);
+    const wb = this.white = ctx.createBuffer(1, ctx.sampleRate*2, ctx.sampleRate), d = wb.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random()*2-1;
+    const s = ctx.createBufferSource(); s.buffer = Sound.noiseBuf; s.loop = true;       // rumble
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 85;
+    this.rumbleGain = ctx.createGain(); this.rumbleGain.gain.value = 0;
+    s.connect(lp).connect(this.rumbleGain).connect(this.bus); s.start();
+  },
+  pan(node, p){
+    if (this.ctx.createStereoPanner){ const sp = this.ctx.createStereoPanner(); sp.pan.value = clamp(p,-1,1); node.connect(sp); return sp; }
+    return node;
+  },
+  noise(dur, type, f0, f1, vol, pan, attack, Q){
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = this.white; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = Q || 1;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20,f1), t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur*(attack||0.4)); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    s.connect(f).connect(g); this.pan(g, pan||0).connect(this.bus);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  },
+  tone(f0, f1, dur, vol, type, delay){
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime + (delay||0);
+    const o = ctx.createOscillator(); o.type = type || 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    o.connect(g).connect(this.bus); o.start(t); o.stop(t + dur + 0.05);
+  },
+  whoosh(vol, pan, dur){
+    this.noise(dur, 'bandpass', 160, 700, vol, pan, 0.5, 0.8);
+    this.tone(80, 42, dur*0.7, vol*0.5, 'sine');                      // wing-beat bass
+  },
+  thud(){ this.tone(75, 26, 1.1, 1.0, 'sine'); this.noise(0.9, 'lowpass', 700, 90, 0.9, 0, 0.05); this.tone(140, 50, 0.4, 0.5, 'triangle'); },
+  heart(v){ this.tone(68, 42, 0.18, v, 'sine'); this.tone(52, 36, 0.16, v*0.7, 'sine', 0.3); this.noise(0.12, 'lowpass', 200, 80, v*0.5, 0, 0.1); },
+  crackle(vol){
+    for (let i = 0; i < 4; i++){
+      const d = Math.random()*0.18;
+      setTimeout(() => this.noise(0.02 + Math.random()*0.04, 'highpass', 2500 + Math.random()*3000, 6000, vol*(0.4+Math.random()*0.6), Math.random()*2-1, 0.1), d*1000);
+    }
+  },
+  sweep(dur){                                                           // rising teleport sweep
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(60, t); o.frequency.exponentialRampToValueAtTime(2600, t + dur);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(7000, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.22, t + dur*0.9); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.15);
+    o.connect(f).connect(g).connect(this.bus); o.start(t); o.stop(t + dur + 0.2);
+    this.noise(dur, 'bandpass', 300, 5000, 0.4, 0, 0.95, 0.7);
+  },
+  hit(){ this.noise(1.4, 'lowpass', 3000, 120, 1.0, 0, 0.02); this.tone(55, 30, 1.5, 0.8, 'sine'); },
+  lowTone(){
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime;
+    [[41,0.34],[82.4,0.06]].forEach(([f,v]) => {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 1.6); g.gain.linearRampToValueAtTime(0.0001, t + 6);
+      o.connect(g).connect(Sound.master); o.start(t); o.stop(t + 6.2);
+    });
+  },
+  update(t, W){                                                         // W = wind strength
+    const ctx = this.ctx; if (!ctx) return;
+    const now = ctx.currentTime, imp = TL.impact.t0, beam = TL.beamOn.t0, black = TL.black.t0;
+    const alive = t < black;
+    if (performance.now() - this.lastUpd > 120){
+      this.lastUpd = performance.now();
+      const rum = 0.04*sstep(3,14,t) + 0.10*sstep(14,imp,t) + (t > imp ? 0.55*Math.exp(-(t-imp)*1.1) : 0) + (t > imp ? 0.07 : 0)
+                + 0.18*sstep(TL.tele.t0, TL.pull.t0, t) + 0.15*sstep(TL.pull.t0, TL.flash.t0, t);
+      this.rumbleGain.gain.setTargetAtTime(alive ? rum : 0, now, 0.12);
+      Sound.windGain.gain.setTargetAtTime(alive ? 0.22 + 0.11*W : 0, now, alive ? 0.4 : 0.25);
+      Sound.droneGain.gain.setTargetAtTime(alive ? 0.10 + 0.12*sstep(0,6,t) : 0, now, 0.6);
+    }
+    if (!alive) return;
+    // heartbeat-like drone: speeds up as things get worse
+    if (t >= this.nextBeat){
+      const bpm = lerp(50, 74, sstep(0,14,t)) + 28*sstep(24,58,t) + 14*sstep(58,66,t);
+      this.heart(0.45*sstep(0.2,6,t) + 0.25);
+      this.nextBeat = t + 60/bpm;
+    }
+    // wing whooshes
+    if (t >= this.nextWhoosh){
+      const w0 = TL.wings.t0, w1 = TL.wings.t1, l0 = TL.landing.t0;
+      if (t >= w0 + 0.5 && t < w1){
+        const u = (t-w0)/(w1-w0); this.whoosh(lerp(0.12,0.5,u), Math.sin(t*0.9)*0.8, 1.1); this.nextWhoosh = t + lerp(1.3, 0.95, u);
+      } else if (t >= l0 && t < imp){
+        const u = (t-l0)/(imp-l0); this.whoosh(lerp(0.5,0.95,u), (1-u)*0.7, 0.65); this.nextWhoosh = t + 0.5;
+      } else if (t >= imp + 1.5 && t < TL.tele.t0){
+        this.whoosh(0.16, Math.sin(t)*0.5, 1.2); this.nextWhoosh = t + 1.7;
+      } else this.nextWhoosh = t + 0.2;
+    }
+    // electric crackle
+    if (t >= this.nextCrackle){
+      const k = sstep(TL.teleOn.t0, beam + 3, t);
+      if (k > 0 && t < TL.flash.t1){ this.crackle(0.12 + 0.28*k); this.nextCrackle = t + lerp(0.5, 0.12, k)*(0.5 + Math.random()); }
+      else this.nextCrackle = t + 0.2;
+    }
+  }
+};
+
+/* =====================================================================
+   PARTICLES – ONE Points object: leaves (type 0), dust (1), sparks (2)
+   ===================================================================== */
+const Particles = {
+  N: QLOW ? 320 : (QHIGH ? 1500 : 800), pts:null, head:0,
+  life:null, maxLife:null, type:null, baseA:null, grow:null, vel:null, size0:null,
+  build(scene){
+    const N = this.N;
+    this.pos = new Float32Array(N*3); this.col = new Float32Array(N*3); this.siz = new Float32Array(N); this.alp = new Float32Array(N);
+    this.life = new Float32Array(N); this.maxLife = new Float32Array(N).fill(1); this.type = new Uint8Array(N); this.baseA = new Float32Array(N);
+    this.grow = new Float32Array(N); this.vel = new Float32Array(N*3); this.size0 = new Float32Array(N);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos,3));
+    geo.setAttribute('color',    new THREE.BufferAttribute(this.col,3));
+    geo.setAttribute('aSize',    new THREE.BufferAttribute(this.siz,1));
+    geo.setAttribute('aAlpha',   new THREE.BufferAttribute(this.alp,1));
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32,32,0,32,32,32);
+    gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.45,'rgba(255,255,255,.55)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+    cx.fillStyle = gr; cx.fillRect(0,0,64,64);
+    this.tex = new THREE.CanvasTexture(cv);
+    const mat = this.mat = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, fog:false,
+      uniforms:{ map:{ value:this.tex }, uScale:{ value: window.innerHeight*pixelRatio*0.5 } },
+      vertexShader:`attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA; uniform float uScale;
+        void main(){ vC = color; vA = aAlpha; vec4 mv = modelViewMatrix*vec4(position,1.0);
+          gl_PointSize = aSize*uScale/max(0.5,-mv.z); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader:`uniform sampler2D map; varying vec3 vC; varying float vA;
+        void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC, t.a*vA); if (gl_FragColor.a < 0.01) discard; }`,
+      vertexColors:true
+    });
+    this.pts = new THREE.Points(geo, mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5;
+    scene.add(this.pts);
+  },
+  emit(type, x,y,z, vx,vy,vz, life, size, alpha, r,g,b, grow){
+    const i = this.head; this.head = (i+1) % this.N;
+    this.pos[i*3]=x; this.pos[i*3+1]=y; this.pos[i*3+2]=z;
+    this.vel[i*3]=vx; this.vel[i*3+1]=vy; this.vel[i*3+2]=vz;
+    this.col[i*3]=r; this.col[i*3+1]=g; this.col[i*3+2]=b;
+    this.life[i]=life; this.maxLife[i]=life; this.type[i]=type; this.baseA[i]=alpha; this.size0[i]=size; this.grow[i]=grow||0; this.siz[i]=size;
+  },
+  update(dt, wind){
+    const S = S2, f = S.f, N = this.N, P = this.pos, V = this.vel;
+    for (let i = 0; i < N; i++){
+      if (this.life[i] <= 0){ this.alp[i] = 0; continue; }
+      this.life[i] -= dt;
+      const ty = this.type[i], i3 = i*3;
+      if (ty === 0){                                          // leaf: swirls around the couple
+        const dx = P[i3]-S.C0.x, dz = P[i3+2]-S.C0.z, d = Math.hypot(dx,dz) + 0.001;
+        const tx = -dz/d, tz = dx/d, sp = 0.6 + wind*1.7;
+        V[i3]   += ((tx*sp - dx/d*0.15) - V[i3])*dt*0.9;
+        V[i3+2] += ((tz*sp - dz/d*0.15) - V[i3+2])*dt*0.9;
+        V[i3+1] += (Math.sin(this.life[i]*3 + i) * 0.8 - 0.5 - V[i3+1])*dt*0.8;
+      } else if (ty === 1){                                   // dust: slows, rises, expands
+        const k = Math.exp(-dt*1.5); V[i3]*=k; V[i3+2]*=k; V[i3+1] = V[i3+1]*k + 0.25*dt;
+        this.siz[i] += this.grow[i]*dt;
+      } else { V[i3+1] -= 9*dt; }                              // spark: gravity
+      P[i3] += V[i3]*dt; P[i3+1] += V[i3+1]*dt; P[i3+2] += V[i3+2]*dt;
+      if (ty !== 1){
+        const a = (P[i3]-S.C0.x)*f.x + (P[i3+2]-S.C0.z)*f.z, gy = Scene1.pathHeight(clamp(S.s0 + a, 0, Scene1.path.length)) + 0.04;
+        if (P[i3+1] < gy){ P[i3+1] = gy; if (ty === 2) V[i3+1] = Math.abs(V[i3+1])*0.3; else { V[i3+1] = 0.2; } }
+      }
+      const k = this.life[i]/this.maxLife[i];
+      this.alp[i] = this.baseA[i] * Math.min(k < 0.3 ? k/0.3 : 1, (1-k)*10);
+    }
+    const g = this.pts.geometry.attributes;
+    g.position.needsUpdate = g.color.needsUpdate = g.aSize.needsUpdate = g.aAlpha.needsUpdate = true;
+  }
+};
+
+/* =====================================================================
+   SCENE 2 CONTROLLER
+   ===================================================================== */
+const UP = new THREE.Vector3(0,1,0);
+const S2 = {
+  name:'scene2', active:false, built:false, finished:false, startMs:0, t:0,
+  C0:new THREE.Vector3(), f:new THREE.Vector3(), r:new THREE.Vector3(), s0:0,
+  fired:{}, subIdx:-2, fovNow:CONFIG.FOV, arcT:0, lastNow:0,
+  flapU:{ uFlap:{ value:0 }, uFold:{ value:0 } },
+  swayU:{ uSway:{ value:0 }, uTime:{ value:0 }, uGround:{ value:0 } },
+
+  /* ---------- model preload (starts when Scene 1 begins, so it is ready when Scene 1 ends) ---------- */
+  preload(){
+    if (!this._pre) this._pre = Promise.all([CONFIG.HORSE_FILE, CONFIG.MONSTER_FILE, CONFIG.TELE_FILE].map(
+      u => loadGLB(u).catch(e => { console.warn(e.message, '- using placeholder'); return null; })));
+    return this._pre;
+  },
+
+  /* local frame helper: a = metres along the walking direction, b = to the right, h = up (above the path's ground) */
+  W(a, b, h){
+    const s = clamp(this.s0 + a, 0, Scene1.path.length);
+    return new THREE.Vector3(this.C0.x + this.f.x*a + this.r.x*b, Scene1.pathHeight(s) + h, this.C0.z + this.f.z*a + this.r.z*b);
+  },
+
+  /* ---------- build everything once ---------- */
+  async prepare(){
+    if (this.built) return; this.built = true;
+    const [horseG, monG, teleG] = await this.preload();
+    const sc = Scene1.scene, p = Scene1.path;
+
+    // frame: couple's standing spot at the end of Scene 1
+    this.s0 = CONFIG.LEAD_IN + Scene1.walked;
+    this.f.copy(p.dir); this.f.y = 0; this.f.normalize();
+    this.r.set(-this.f.z, 0, this.f.x);
+    this.C0.copy(p.O).addScaledVector(p.dir, this.s0); this.C0.y = Scene1.pathHeight(this.s0);
+    this.yaw0 = Math.atan2(this.f.x, this.f.z);
+
+    // ---- HORSE ----
+    const hm = horseG ? horseG.scene : (() => { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,1), new THREE.MeshLambertMaterial({ color:0xb8b2a0 })); g.add(m); return g; })();
+    shrinkTextures(hm, CONFIG.TEX_MAX_CHAR);
+    hm.traverse(o => {
+      if (!o.isMesh) return; o.frustumCulled = false;
+      const m = o.material;
+      if (m && m.isMeshStandardMaterial){ m.metalness = Math.min(m.metalness, 0.3); m.roughness = Math.max(m.roughness, 0.6); }
+      if (CONFIG.HORSE_FLAP && m && !Array.isArray(m)){
+        const lat = CONFIG.HORSE_WING_LAT, up = CONFIG.HORSE_WING_UP, sg = CONFIG.HORSE_WING_SIGN.toFixed(1), amp = CONFIG.HORSE_WING_AMP.toFixed(3);
+        const U = this.flapU;
+        m.onBeforeCompile = sh => {
+          sh.uniforms.uFlap = U.uFlap; sh.uniforms.uFold = U.uFold;
+          sh.vertexShader = 'uniform float uFlap; uniform float uFold;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+            `#include <begin_vertex>
+             { float w = clamp((abs(position.${lat}) - 0.06)/0.44, 0.0, 1.0); w = w*w*(0.5 + 0.5*w);
+               transformed.${up} += ${sg}*(uFlap*${amp} - uFold*0.3)*w;
+               transformed.${lat} *= 1.0 - uFold*w*0.55; }`);
+        };
+        m.customProgramCacheKey = () => 'horseflap';
+      }
+    });
+    const hFit = new THREE.Group(); hFit.add(hm);
+    const hInner = new THREE.Group(); hInner.add(hFit);
+    hInner.rotation.order = 'YXZ'; hInner.rotation.set(deg(CONFIG.HORSE_PITCH_DEG), deg(CONFIG.HORSE_YAW_DEG), deg(CONFIG.HORSE_ROLL_DEG));
+    const hRoot = this.horse = new THREE.Group(); hRoot.rotation.order = 'YXZ'; hRoot.add(hInner);
+    hRoot.updateMatrixWorld(true);
+    let box = new THREE.Box3().setFromObject(hInner), sz = box.getSize(new THREE.Vector3());
+    hFit.scale.setScalar(CONFIG.HORSE_LENGTH / Math.max(sz.x, sz.y, sz.z, 0.001));
+    hRoot.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(hInner); let c = box.getCenter(new THREE.Vector3());
+    hInner.position.set(-c.x, -box.min.y, -c.z);                  // root origin = ground point under the horse
+    hRoot.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(hInner); sz = box.getSize(new THREE.Vector3()); c = box.getCenter(new THREE.Vector3());
+    // back (seat) = highest vertex near the body's centre line and mid-length; falls back to the Box3 top
+    let seatY = -Infinity; const v = new THREE.Vector3();
+    hRoot.traverse(o => { if (!o.isMesh) return; const pa = o.geometry.attributes.position;
+      for (let i = 0; i < pa.count; i += 2){ v.fromBufferAttribute(pa,i).applyMatrix4(o.matrixWorld);
+        if (Math.abs(v.x - c.x) < sz.x*0.06 && Math.abs(v.z - c.z) < sz.z*0.18 && v.y < box.max.y - sz.y*0.12 && v.y > seatY) seatY = v.y; } });
+    if (!isFinite(seatY)) seatY = box.max.y;
+    this.seat = new THREE.Vector3(c.x, seatY, c.z);
+    console.log('[horse] size', sz.x.toFixed(2), sz.y.toFixed(2), sz.z.toFixed(2), '| seat', this.seat.x.toFixed(2), this.seat.y.toFixed(2), this.seat.z.toFixed(2));
+    hRoot.visible = false; sc.add(hRoot);
+
+    // ---- MONSTER (child of the horse) ----
+    const mon = this.mon = prepareCharacter(monG ? monG.scene : makePlaceholder(0x2a3a22), CONFIG.MONSTER_HEIGHT, deg(CONFIG.MONSTER_YAW_DEG));
+    const mo = CONFIG.MONSTER_OFFSET;
+    this.monBase = new THREE.Vector3(this.seat.x + mo[0], this.seat.y + mo[1], this.seat.z + mo[2]);
+    mon.position.copy(this.monBase); mon.rotation.order = 'YXZ'; hRoot.add(mon);
+
+    // ---- TELEPORTER ----
+    const tm = teleG ? teleG.scene : (() => { const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(10,10,3,24).rotateX(Math.PI/2), new THREE.MeshLambertMaterial({ color:0x555a60 })); base.position.z = 1.5; base.name = 'Teleporter';
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.8,4.8,10,16,1,true).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({ color:0x9fdcff })); beam.position.z = 8; beam.name = 'Beam';
+      g.add(base, beam); return g; })();
+    shrinkTextures(tm, CONFIG.TEX_MAX_CHAR);
+    this.teleMats = []; this.beam = null;
+    tm.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false;
+      if (!this.beam && (/beam/i.test(o.name) || (o.parent && /beam/i.test(o.parent.name)))) this.beam = o; });
+    tm.traverse(o => { if (o.isMesh && o !== this.beam){ [].concat(o.material).forEach(m => { if (m && m.isMeshStandardMaterial){ m.emissive.set(0xffffff); m.emissiveIntensity = 0; m.metalness = Math.min(m.metalness,0.4); this.teleMats.push(m); } }); } });
+    if (this.beam){
+      const old = this.beam.material;
+      if (old && old.emissiveMap){ old.emissiveMap.wrapS = old.emissiveMap.wrapT = THREE.RepeatWrapping; }
+      this.beamMap = old && old.emissiveMap || old && old.map || null;
+      this.beam.material = new THREE.MeshBasicMaterial({ map:this.beamMap, color:CONFIG.TELE_BEAM_COLOR, transparent:true, opacity:0, blending:THREE.AdditiveBlending,
+                                                         depthWrite:false, side:THREE.DoubleSide, fog:false });
+      this.beam.geometry.computeBoundingBox(); this.beamZ0 = this.beam.geometry.boundingBox.min.z;    // raw Z (file is Z-up)
+      this.beam.renderOrder = 6; this.beam.visible = false;
+    }
+    const tFit = new THREE.Group(); tFit.add(tm);
+    const tInner = new THREE.Group(); tInner.add(tFit);
+    tInner.rotation.order = 'YXZ'; tInner.rotation.set(deg(CONFIG.TELE_PITCH_DEG), deg(CONFIG.TELE_YAW_DEG), 0);
+    const tRoot = this.tele = new THREE.Group(); tRoot.add(tInner); tRoot.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(tInner); sz = box.getSize(new THREE.Vector3());
+    tFit.scale.setScalar(CONFIG.TELE_HEIGHT / Math.max(sz.y, 0.001)); tRoot.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(tInner); c = box.getCenter(new THREE.Vector3());
+    tInner.position.set(-c.x, -box.min.y, -c.z); tRoot.updateMatrixWorld(true);
+    this.teleSize = new THREE.Box3().setFromObject(tInner).getSize(new THREE.Vector3());
+    this.teleBase = this.W(CONFIG.TELE_DIST, 0, CONFIG.TELE_LIFT);
+    tRoot.position.copy(this.teleBase); tRoot.rotation.y = this.yaw0; tRoot.visible = false; sc.add(tRoot);
+
+    // ground glow under the teleporter
+    const gc = document.createElement('canvas'); gc.width = gc.height = 128; const gx = gc.getContext('2d'), gg = gx.createRadialGradient(64,64,0,64,64,64);
+    gg.addColorStop(0,'rgba(190,235,255,1)'); gg.addColorStop(0.5,'rgba(90,170,255,.45)'); gg.addColorStop(1,'rgba(40,100,255,0)');
+    gx.fillStyle = gg; gx.fillRect(0,0,128,128);
+    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(gc), transparent:true,
+                  blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:0, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }));
+    this.glow.scale.setScalar(Math.max(this.teleSize.x, this.teleSize.z)*1.7); this.glow.position.copy(this.teleBase); this.glow.position.y += 0.08; this.glow.visible = false;
+    sc.add(this.glow);
+
+    // teleporter rim light
+    this.light = new THREE.PointLight(0x8fd0ff, 0, 22, 1.6); sc.add(this.light);
+
+    // arcs (additive line segments)
+    if (!QLOW){
+      this.ARCS = 10; this.SEG = 8;
+      this.arcPos = new Float32Array(this.ARCS*this.SEG*2*3);
+      const ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.BufferAttribute(this.arcPos,3)); ag.setDrawRange(0,0);
+      this.arcs = new THREE.LineSegments(ag, new THREE.LineBasicMaterial({ color:0xbfe8ff, transparent:true, opacity:0.95, blending:THREE.AdditiveBlending, depthWrite:false, fog:false }));
+      this.arcs.frustumCulled = false; this.arcs.renderOrder = 7; sc.add(this.arcs);
+    }
+
+    // soft shadow blob (the thing that passes over the fog)
+    if (!QLOW){
+      const sc2 = document.createElement('canvas'); sc2.width = sc2.height = 64; const sx = sc2.getContext('2d'), sg = sx.createRadialGradient(32,32,0,32,32,32);
+      sg.addColorStop(0,'rgba(0,0,0,1)'); sg.addColorStop(0.6,'rgba(0,0,0,.55)'); sg.addColorStop(1,'rgba(0,0,0,0)'); sx.fillStyle = sg; sx.fillRect(0,0,64,64);
+      this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(sc2), transparent:true, opacity:0,
+                      depthWrite:false, fog:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }));
+      this.shadow.renderOrder = 4; this.shadow.visible = false; sc.add(this.shadow);
+    }
+
+    Particles.build(sc);
+
+    // the characters glow white when they are pulled into the beam: remember their materials
+    this.charMats = [];
+    [Couple.girl, Couple.boy].forEach(ch => ch.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (m && this.charMats.indexOf(m) < 0) this.charMats.push(m); }); }));
+
+    // tree-top sway (vertex shader patch on the forest materials; uniforms are 0 until Scene 2 starts)
+    const U = this.swayU; U.uGround.value = this.C0.y;
+    (Scene1.envRoot || sc).traverse(o => { if (!o.isMesh) return;
+      [].concat(o.material).forEach(m => {
+        if (!m || m._sway || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial)) return; m._sway = true;
+        m.onBeforeCompile = sh => { sh.uniforms.uSway = U.uSway; sh.uniforms.uTime = U.uTime; sh.uniforms.uGround = U.uGround;
+          sh.vertexShader = 'uniform float uSway; uniform float uTime; uniform float uGround;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+            `#include <begin_vertex>
+             { float hh = clamp((position.y - uGround - 3.0)/11.0, 0.0, 1.0); hh *= hh;
+               transformed.x += sin(uTime*1.7 + position.z*0.21)*uSway*hh; transformed.z += cos(uTime*1.3 + position.x*0.19)*uSway*0.7*hh; }`); };
+        m.customProgramCacheKey = () => 'sway'; m.needsUpdate = true; }); });
+    try { renderer.compile(sc, camera); } catch(e){}
+  },
+
+  /* ---------- called by SceneManager.start('scene2') ---------- */
+  async load(){
+    this.active = true; this.finished = false; this.fired = {}; this.subIdx = -2;
+    document.body.classList.add('s2');
+    UI.fade.style.transition = 'none'; UI.fade.style.opacity = 0;
+    UI.sub.classList.remove('show'); UI.end.classList.remove('show'); UI.end.textContent = CONFIG.S2_END_TEXT;
+    A2.init();
+    const t = Math.max(0, (Date.now() - this.startMs)/1000);
+    A2.nextBeat = A2.nextWhoosh = A2.nextCrackle = t;
+    Sound.birdsOn = false;
+    if (Sound.birdsGain) Sound.birdsGain.gain.value = 0;
+  },
+  dispose(){},
+
+  /* ---------- clocks / one-shot events ---------- */
+  fire(id, fn, force){
+    if (this.fired[id]) return; const e = TL[id]; if (this.t < e.t0) return;
+    this.fired[id] = true; if (force || this.t - e.t0 < 1.5) fn();
+  },
+
+  wind(t){ return 0.3 + 0.7*sstep(0,6,t) + 1.0*sstep(6,14,t) + 0.5*sstep(44,58,t); },
+
+  update(dt){
+    const C = CONFIG, T0 = TL;
+    this.t = (Date.now() - this.startMs)/1000;
+    const t = this.t, tp = Math.max(0, t), imp = T0.impact.t0;
+    const L = Scene1.lights, fog = Scene1.scene.fog, W = this.wind(tp);
+    const flick = hash1(Math.floor(tp*11)) > 0.93 ? 1 : 0;                   // lightning-like flicker (same on every tablet)
+
+    // ===== events =====
+    this.fire('impact', () => {
+      A2.thud(); this.flashHit = 1;
+      const L0 = this.W(C.MONSTER_DIST, 0, 0), P = Particles;
+      if (!QLOW){ const nd = QHIGH ? 150 : 90; for (let i = 0; i < nd; i++){ const a = Math.random()*6.283, sp = 2.5 + Math.random()*6;
+        P.emit(1, L0.x + Math.cos(a)*0.8, L0.y + 0.3 + Math.random()*0.4, L0.z + Math.sin(a)*0.8, Math.cos(a)*sp, 0.3 + Math.random()*2, Math.sin(a)*sp,
+          2.5 + Math.random()*2.5, 90 + Math.random()*90, 0.5, 0.52, 0.58, 0.64, 70); } }
+      for (let i = 0; i < 60; i++){ const a = Math.random()*6.283, sp = 5 + Math.random()*8;
+        P.emit(0, L0.x, L0.y + 0.4, L0.z, Math.cos(a)*sp, 2 + Math.random()*5, Math.sin(a)*sp, 3 + Math.random()*3, 26 + Math.random()*20, 0.9, 0.42, 0.3, 0.14, 0); }
+    });
+    this.fire('teleOn', () => { A2.crackle(0.35); });
+    this.fire('beamOn', () => { A2.hit(); A2.crackle(0.5); const P = Particles, b = this.teleBase;
+      for (let i = 0; i < 40; i++){ const a = Math.random()*6.283; P.emit(2, b.x + Math.cos(a)*1.2, b.y + 0.8, b.z + Math.sin(a)*1.2, Math.cos(a)*3, 3 + Math.random()*5, Math.sin(a)*3, 0.8 + Math.random(), 34, 1, 0.7, 0.9, 1, 0); } });
+    this.fire('sweep', () => A2.sweep(Math.max(1, T0.sweep.t1 - Math.max(t, T0.sweep.t0))));
+    this.fire('flash', () => A2.hit());
+    this.fire('black', () => { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch(e){}
+      if (Sound.master && Sound.ctx){ Sound.master.gain.setTargetAtTime(0.0001, Sound.ctx.currentTime, 0.35); } }, true);
+    this.fire('tone', () => { if (Sound.master && Sound.ctx){ Sound.master.gain.cancelScheduledValues(Sound.ctx.currentTime); Sound.master.gain.setValueAtTime(0.85, Sound.ctx.currentTime); } A2.lowTone(); }, false);
+    if (t >= T0.title.t0 && t < T0.title.t1) UI.end.classList.add('show'); else UI.end.classList.remove('show');
+    this.fire('done', () => { this.finished = true; try { if (typeof window.onScene2End === 'function') window.onScene2End(); } catch(e){ console.error(e); } }, true);
+
+    // ===== subtitles =====
+    let act = -1; C.S2_LINES.forEach((l,i) => { if (t >= l.t && t < l.t + l.dur) act = i; });
+    if (act !== this.subIdx){
+      this.subIdx = act;
+      if (act < 0) UI.sub.classList.remove('show');
+      else { const l = C.S2_LINES[act]; UI.sub.className = 'show ' + (l.who === 'monster' ? 'm' : l.who === 'boy' ? 'b' : 'g'); UI.sub.textContent = l.text;
+             if (l.who === 'monster' && t - l.t < 1) this.speak(l.text); }
+    }
+
+    // ===== atmosphere: cold fog thickens, lightning flicker, white-out =====
+    const cold = sstep(0,6,tp), thick = sstep(0,14,tp), white = sstep(63.5, T0.flash.t0 + 0.8, tp);
+    const beamK = sstep(T0.beamOn.t0, T0.beamOn.t1, tp), teleK = sstep(T0.teleOn.t0, T0.teleOn.t1, tp);
+    const shadowD = this.shadowDist(tp), dark = Math.exp(-(shadowD/9)*(shadowD/9));            // 1 when the shadow is over the couple
+    fog.density = lerp(C.FOG_END, C.S2_FOG_DENSITY, thick) * (1 - white*0.6);
+    fog.color.copy(COL.fogB).lerp(this._c1.set(C.S2_COLD_FOG), cold).multiplyScalar(1 - dark*0.35 - sstep(14,19,tp)*0.1)
+             .lerp(this._c2.set(0x7fb0e8), beamK*0.35 + flick*0.3).lerp(this._c3.set(0xffffff), white);
+    const u = Scene1.sky.material.uniforms; u.hor.value.copy(fog.color); u.top.value.copy(COL.topB).lerp(this._c1.set(0x27384c), cold).lerp(this._c3.set(0xffffff), white); u.glow.value = 0;
+    L.hemi.color.copy(COL.hemiB).lerp(this._c1.set(0x7088a4), cold); L.hemi.intensity = (0.5 - 0.12*cold - 0.2*dark) + flick*1.0 + beamK*0.15 + white*1.2;
+    L.sun.color.copy(COL.sunB).lerp(this._c1.set(0x8aa2c4), cold); L.sun.intensity = 0.35 - 0.15*cold + flick*0.9;
+    L.sun.position.copy(this.C0).addScaledVector(Scene1.sunDir, 60); L.sun.target.position.copy(this.C0);
+    this.swayU.uSway.value = 0.1*W; this.swayU.uTime.value = tp;
+    renderer.toneMappingExposure = 1.05 + white*0.5;
+
+    // ===== characters =====
+    this.poseCouple(tp, imp, white);
+
+    // ===== horse + monster =====
+    this.animHorse(tp, imp);
+
+    // ===== teleporter =====
+    this.animTele(tp, dt, teleK, beamK, flick);
+
+    // ===== shadow blob =====
+    if (this.shadow){
+      let a = 0, b = 0, sx = 1, sz = 1, op = 0;
+      const w0 = T0.wings.t0 + 1.4, w1 = T0.wings.t1 - 0.8, d0 = T0.landing.t0, hp = this.horse.position;
+      if (tp >= w0 && tp < d0){
+        const k = sstep(w0, w1, tp); a = lerp(-24, 26, k); b = lerp(8, -4, k); sx = 13; sz = 6; op = 0.5*Math.sin(Math.PI*clamp(k,0,1))*(0.85 + 0.15*Math.sin(tp*6.5));
+      } else if (tp >= d0){
+        const p = this.horse.position, hh = Math.max(0, p.y - this.horseGround); a = (p.x - this.C0.x)*this.f.x + (p.z - this.C0.z)*this.f.z; b = (p.x - this.C0.x)*this.r.x + (p.z - this.C0.z)*this.r.z;
+        sx = 3.4 + hh*0.18; sz = 1.8 + hh*0.1; op = 0.5/(1 + hh*0.08);
+      }
+      this.shadow.visible = op > 0.01; if (this.shadow.visible){ const q = this.W(a, b, 0.1); this.shadow.position.copy(q); this.shadow.rotation.y = this.yaw0 + Math.PI/2; this.shadow.scale.set(sx, 1, sz); this.shadow.material.opacity = op; }
+    }
+
+    // ===== leaves swirl continuously around the couple (wind) =====
+    if (tp < T0.black.t0){
+      const nL = (QLOW ? 0.5 : 1)*(6 + 38*W)*dt + (this._lacc || 0); let n = Math.floor(nL); this._lacc = nL - n;
+      while (n-- > 0){ const a = Math.random()*6.283, rd = 1.5 + Math.random()*6, tx = -Math.sin(a), tz = Math.cos(a), sp = 0.6 + W*1.5;
+        Particles.emit(0, this.C0.x + Math.cos(a)*rd, this.C0.y + 0.1 + Math.random()*2.4, this.C0.z + Math.sin(a)*rd, tx*sp, 0.5, tz*sp, 3 + Math.random()*3, 20 + Math.random()*14, 0.85, 0.4 + Math.random()*0.15, 0.3, 0.14, 0); }
+    }
+    // sparks while the portal is on
+    if (beamK > 0 && tp < T0.flash.t0){ const nS = 40*beamK*dt + (this._sacc || 0); let n = Math.floor(nS); this._sacc = nS - n;
+      while (n-- > 0){ const a = Math.random()*6.283, b = this.teleBase; Particles.emit(2, b.x + Math.cos(a)*1.6, b.y + 0.9 + Math.random(), b.z + Math.sin(a)*1.6, Math.cos(a)*1.5, 2 + Math.random()*4, Math.sin(a)*1.5, 0.5 + Math.random()*0.8, 30, 1, 0.7, 0.9, 1, 0); } }
+    Particles.update(dt, W);
+
+    // ===== arcs =====
+    this.animArcs(tp, dt, teleK, flick);
+
+    // ===== camera =====
+    this.animCamera(tp, dt);
+
+    // ===== overlays: flash, black, grain =====
+    let fl = 0;
+    if (this.flashHit){ this.flashHit = Math.max(0, 1 - (tp - imp)*3.2); fl = this.flashHit*0.8; }
+    fl = Math.max(fl, sstep(T0.flash.t0, T0.flash.t1 - 0.2, tp) * (1 - sstep(T0.black.t0, T0.black.t1, tp)));
+    UI.flash.style.opacity = fl.toFixed(3);
+    UI.fade.style.opacity = sstep(T0.flash.t1 - 0.2, T0.black.t1, tp).toFixed(3);
+    if (tp >= T0.black.t1) { this.hideAll(); }
+
+    A2.update(t, W);
+    this.grain(dt);
+  },
+  _c1:new THREE.Color(), _c2:new THREE.Color(), _c3:new THREE.Color(),
+
+  hideAll(){ if (this._hidden) return; this._hidden = true; [this.horse, this.tele, this.glow, Couple.girl, Couple.boy, Particles.pts, this.arcs, this.shadow].forEach(o => { if (o) o.visible = false; }); if (this.light) this.light.intensity = 0; },
+
+  speak(text){
+    if (!CONFIG.S2_SPEECH) return;
+    try {
+      const ss = window.speechSynthesis; if (!ss || typeof SpeechSynthesisUtterance === 'undefined'){ CONFIG.S2_SPEECH = false; return; }
+      const u = new SpeechSynthesisUtterance(text); u.pitch = 0; u.rate = 0.55; u.volume = 1;
+      const v = (ss.getVoices() || []).find(v => /^en/i.test(v.lang)); if (v) u.voice = v;
+      ss.speak(u);
+    } catch(e){ CONFIG.S2_SPEECH = false; }
+  },
+
+  shadowDist(t){                                           // distance (m) of the passing shadow from the couple, big when no shadow
+    const w0 = TL.wings.t0 + 1.4, w1 = TL.wings.t1 - 0.8;
+    if (t >= w0 && t < TL.landing.t0){ const k = sstep(w0, w1, t); const a = lerp(-24,26,k), b = lerp(8,-4,k); return Math.hypot(a*0.6, b); }
+    if (t >= TL.landing.t0 && t < TL.landing.t0 + 5.5){ const e = (t - TL.landing.t0)/5.2; return lerp(30, 6, clamp(e,0,1)); }
+    return 99;
+  },
+
+  /* ---------- the couple ---------- */
+  poseCouple(t, imp, white){
+    const T = TL, f = this.f, yaw0 = this.yaw0;
+    const look = sstep(T.wings.t0 + 0.3, T.wings.t0 + 2.6, t) * (1 - sstep(T.landing.t0 + 3.5, T.landing.t0 + 5.2, t));   // look up at the sky, then at the horse
+    const stepF = sstep(T.wings.t0 + 2.5, T.wings.t0 + 4.8, t);                                                           // boy steps half a pace ahead
+    const jolt = t > imp ? Math.exp(-(t-imp)*2.2) : 0;
+    const press = sstep(33, 38, t)*(1 - sstep(41,44,t));                                                                  // clutching hands tighter
+    const stress = sstep(T.tele.t0, T.drag.t0, t);
+    const q = sstep(T.drag.t0, T.drag.t1 - 1, t);
+    const prog = clamp(q + 0.05*Math.sin((t - T.drag.t0)*3.6)*Math.sin(Math.PI*clamp(q,0,1)), 0, 1);                     // pulled in jerks, resisting
+    const enter = sstep(T.pull.t0 + 0.5, T.flash.t0, t);
+    const half = lerp(CONFIG.GAP/2, 0.26, Math.max(press*0.6, stress*0.4)) - enter*0.02;
+    const aEnd = CONFIG.TELE_DIST - 0.05;
+    const tr = sstep(T.pull.t0 + 0.8, T.flash.t0 + 0.4, t);                                                                // transformation: stretch + glow
+    const breath = Math.sin(t*2*Math.PI*0.27);
+    [[Couple.girl,-1,0],[Couple.boy,1,1]].forEach(([c,side,isBoy]) => {
+      let a = isBoy ? 0.45*stepF + 0.06*press : -0.12*stepF - 0.06*press;
+      a = lerp(a, aEnd, prog);
+      let lean = isBoy ? -0.05*look + 0.03*press - 0.07*jolt : -0.14*stepF*(1-prog) - 0.1*jolt;                          // boy looks up, girl leans back
+      lean += -0.3*prog*(1-enter) - 0.1*sstep(26,31,t)*(1-prog);                                                           // flinch / dragged backwards
+      let roll = Math.sin(t*5.3 + side)*0.05*stress*(1 - enter), yaw = yaw0 + side*0.12*look*(1-prog) + Math.sin(t*4.1 + side)*0.1*prog*(1-enter);
+      if (!isBoy) yaw += 0.1*look;
+      const lift = CONFIG.TELE_STAND_LIFT*sstep(0.55,1,prog) + (enter > 0 ? 1.7*sstep(T.pull.t0 + 2.5, T.flash.t0, t) : 0);
+      const b = side*lerp(half, 0.28, prog);
+      const p = this.W(a, b, lift); c.position.copy(p); c.rotation.y = yaw + enter*t*0.5;
+      c.userData.inner.rotation.set(lean + (isBoy ? 0 : 0), c.userData.yaw, roll);
+      const stretch = tr*tr;
+      c.scale.set(1 - 0.65*stretch, (1 + 0.007*breath*(1-tr)) + 2.6*stretch, 1 - 0.65*stretch);
+      c.visible = !(t > T.flash.t0 + 0.7);
+    });
+    if (Couple.rig) Couple.rig.update({ phase:0, amp:0, scared: clamp(0.15 + 0.5*stress + 0.5*look*(1-prog) + 0.25*sstep(26,31,t) + 0.3*prog, 0, 1), headUp: look*(1-sstep(T.landing.t0 + 3.5, T.landing.t0 + 5.2, t)), hands: 1 - enter, press });
+    const k = tr; this.charMats.forEach(m => { if (m.emissive){ if (!m._e0) m._e0 = m.emissive.clone(); m.emissive.copy(m._e0).lerp(this._c3.set(0xffffff), k); }
+      else if (m.color){ if (!m._c0) m._c0 = m.color.clone(); m.color.copy(m._c0).lerp(this._c3.set(0xffffff), k); } });
+    this.coupleA = lerp(0, aEnd, prog);
+  },
+
+  /* ---------- horse + monster ---------- */
+  animHorse(t, imp){
+    const T = TL, C = CONFIG, h = this.horse, mon = this.mon, d0 = T.landing.t0;
+    const Lp = this.W(C.MONSTER_DIST, 0, 0); this.horseGround = Lp.y;
+    h.visible = t >= d0 - 0.05 && t < T.black.t1;
+    const u = clamp((t - d0)/(imp - d0), 0, 1), e = 1 - Math.pow(1 - u, 2.2);
+    const start = this.W(C.MONSTER_DIST + 24, 9, 34);
+    const bob = Math.sin(t*1.7)*0.12 + Math.sin(t*0.9 + 1)*0.05;
+    const hov = lerp(34, C.HORSE_HOVER, e);
+    h.position.set(lerp(start.x, Lp.x, e), (t < imp ? hov + Lp.y : Lp.y + C.HORSE_HOVER + bob*sstep(imp, imp + 1.5, t)), lerp(start.z, Lp.z, e));
+    if (t >= imp){ const sq = Math.exp(-(t-imp)*2.5); h.position.y -= 0.18*sq; }          // heavy settle after the thud
+    const toward = Math.atan2(-this.f.x, -this.f.z), slide = (1-e)*(1-e);
+    h.rotation.y = toward + 0.5*slide*(t < imp ? 1 : 0);
+    h.rotation.x = (t < imp ? 0.55*slide : 0) + Math.sin(t*1.1)*0.025;                    // nose-down while diving
+    h.rotation.z = Math.sin(t*0.8)*0.07 + (t < imp ? -0.3*slide : 0);
+    // wings
+    const fold = sstep(imp, imp + 1.6, t) * 0.85;
+    const desc = t < imp ? 1 : 0;
+    this.flapU.uFlap.value = desc ? Math.sin(t*2*Math.PI*1.8)*0.95 : (0.2*Math.sin(t*2*Math.PI*0.5))*(1-fold);
+    this.flapU.uFold.value = fold;
+    // monster: breathing, slow menace, lowers head toward the couple, raises arm (reaches out) when the portal opens
+    const reach = sstep(T.tele.t0, T.teleOn.t0 + 1, t);
+    const lean = 0.30*sstep(25.5, 31, t) + 0.28*reach;
+    const jolt = t > imp ? 0.12*Math.exp(-(t-imp)*3)*Math.sin((t-imp)*18) : 0;
+    mon.rotation.x = lean + jolt + Math.sin(t*0.5)*0.03;
+    mon.rotation.y = Math.sin(t*0.33)*0.12 + Math.sin(t*0.71)*0.03;
+    mon.rotation.z = Math.sin(t*0.6)*0.08 - 0.38*reach*(1 + 0.12*Math.sin(t*3));
+    const br = 1 + 0.015*Math.sin(t*1.6); mon.scale.set(br, br*(1 + 0.04*reach), br);
+    mon.position.set(this.monBase.x, this.monBase.y, this.monBase.z + 0.55*reach);
+  },
+
+  /* ---------- teleporter ---------- */
+  animTele(t, dt, teleK, beamK, flick){
+    const T = TL, tele = this.tele; tele.visible = this.glow.visible = t >= T.teleOn.t0 - 0.2 && t < T.black.t1;
+    const pulse = 0.5 + 0.5*Math.sin(t*9);
+    const fl = 0.7 + 0.3*hash1(Math.floor(t*30)) + 0.5*flick;
+    tele.position.set(this.teleBase.x, this.teleBase.y - 1.0*(1 - teleK), this.teleBase.z);                       // rises out of the ground
+    this.teleMats.forEach(m => { m.emissiveIntensity = (0.25 + 1.6*beamK)*teleK*fl; });                          // bolts flicker, then glow
+    this.glow.material.opacity = (0.35*teleK + 0.55*beamK)*(0.8 + 0.2*pulse)*fl*0.8;
+    const k = sstep(T.beamOn.t0, T.beamOn.t1, t) * (1 - 0*sstep(T.flash.t0, T.flash.t1, t));
+    if (this.beam){
+      this.beam.visible = k > 0.001;
+      this.beam.scale.set(0.35 + 0.65*k + 0.05*pulse, 0.35 + 0.65*k + 0.05*pulse, 0.02 + 0.98*k);
+      this.beam.position.z = this.beamZ0*(1 - this.beam.scale.z);                                              // grows upward from its base
+      this.beam.material.opacity = k*(0.5 + 0.35*pulse)*(0.85 + 0.15*fl);
+      if (this.beamMap) this.beamMap.offset.y = -t*0.9;
+    }
+    const surge = 1 + 2.5*sstep(T.pull.t0 + 1, T.flash.t0, t);
+    this.light.position.set(this.teleBase.x, this.teleBase.y + 1.7, this.teleBase.z);
+    this.light.intensity = t < T.black.t1 ? (3*teleK + 9*beamK*(0.75 + 0.25*pulse))*fl*surge*0.6 : 0;
+    this.light.distance = 22 + 18*beamK;
+  },
+
+  animArcs(t, dt, teleK, flick){
+    if (!this.arcs) return;
+    const T = TL, I = sstep(T.teleOn.t0 + 0.8, T.beamOn.t0 + 2, t) * (t < T.flash.t0 + 0.6 ? 1 : 0);
+    if (I <= 0){ this.arcs.geometry.setDrawRange(0,0); return; }
+    this.arcT += dt; if (this.arcT < 0.06) return; this.arcT = 0;
+    const n = Math.max(1, Math.round(this.ARCS*I*(0.5 + 0.5*hash1(Math.floor(t*17)) + 0.3*flick))), P = this.arcPos, SEG = this.SEG, b = this.teleBase;
+    const R = this.teleSize.x*0.45, H = this.teleSize.y;
+    let o = 0;
+    for (let i = 0; i < n; i++){
+      const a = Math.random()*6.283;
+      let x0 = b.x + Math.cos(a)*R, y0 = b.y + 0.5 + Math.random()*0.4, z0 = b.z + Math.sin(a)*R;
+      let x1 = b.x + (Math.random()-0.5)*0.5, y1 = b.y + 0.8 + Math.random()*H*1.2, z1 = b.z + (Math.random()-0.5)*0.5;
+      if (t > T.drag.t0 && Math.random() < 0.35){ const q = this.W(this.coupleA, (Math.random()-0.5)*0.7, 0.4 + Math.random()*1.3); x1 = q.x; y1 = q.y; z1 = q.z; }   // some arcs lash the couple
+      let px = x0, py = y0, pz = z0;
+      for (let s = 1; s <= SEG; s++){
+        const k = s/SEG, j = (s < SEG ? 0.35 : 0);
+        const nx = lerp(x0,x1,k) + (Math.random()-0.5)*j, ny = lerp(y0,y1,k) + (Math.random()-0.5)*j, nz = lerp(z0,z1,k) + (Math.random()-0.5)*j;
+        P[o++] = px; P[o++] = py; P[o++] = pz; P[o++] = nx; P[o++] = ny; P[o++] = nz; px = nx; py = ny; pz = nz;
+      }
+    }
+    this.arcs.geometry.attributes.position.needsUpdate = true; this.arcs.geometry.setDrawRange(0, n*SEG*2);
+  },
+
+  /* ---------- camera (hard cuts between shots, handheld shake) ---------- */
+  animCamera(t, dt){
+    const shots = CONFIG.S2_SHOTS; let s = shots[0];
+    for (const sh of shots) if (t >= sh.t0) s = sh;
+    const u = clamp((t - s.t0)/Math.max(0.001, s.t1 - s.t0), 0, 1), W = (a,b,h) => this.W(a,b,h), D = CONFIG.MONSTER_DIST;
+    const horseHead = () => this.horse.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+    const monHead = (h) => W(D, 0, h);
+    let p, l, fov = CONFIG.FOV;
+    switch (s.id){
+      case 'follow':     p = W(-lerp(4.6,3.7,u), lerp(0,0.35,u), lerp(2.1,1.65,u)); l = W(1.5,0,1.2); break;
+      case 'sky': { p = W(-lerp(3.7,3.2,u), lerp(0.35,1.1,u), lerp(1.65,1.0,u));
+        const k = sstep(0.1,0.45,u) - 0.7*sstep(0.82,1,u); l = W(1.5,0,1.2).lerp(W(8,0,11), k); break; }
+      case 'descent':    p = W(-lerp(3.2,2.4,u), lerp(1.1,0.8,u), lerp(1.0,0.8,u)); l = this.horse.position.clone(); l.y += 1.2; fov = lerp(60,66,u); break;
+      case 'aftermath':  p = W(-lerp(2.4,2.9,u), 1.1, 0.75); l = monHead(lerp(2.0,2.4,u)); fov = 62; break;
+      case 'shoulder':   p = W(-lerp(1.5,1.2,u), lerp(0.8,0.6,u), 1.72); l = monHead(lerp(2.9,2.6,u)); fov = 54; break;
+      case 'lowMonster': p = W(lerp(3.3,3.8,u), -lerp(1.3,0.9,u), 0.25); l = monHead(lerp(3.0,3.4,u)); fov = 64; break;
+      case 'hands':      p = W(lerp(1.15,0.8,u), lerp(0.32,0.12,u), lerp(1.05,0.95,u)); l = W(0.1,0,0.88); fov = 42; break;
+      case 'lowMonster2':p = W(lerp(4.6,5.1,u), lerp(1.2,0.9,u), lerp(0.3,0.45,u)); l = monHead(lerp(3.1,3.0,u)); fov = 60; break;
+      case 'wide':       p = W(-lerp(3,9,u), lerp(2.5,4.6,u), lerp(2.0,3.5,u)); l = W(3.9,0,1.5); fov = lerp(66,74,u); break;
+      case 'sideTele': { const ph = deg(lerp(205,255,u)), R = 4.4; p = W(CONFIG.TELE_DIST + Math.cos(ph)*R, Math.sin(ph)*R, lerp(1.5,1.2,u)); l = W(lerp(3.2,CONFIG.TELE_DIST,u),0,1.4); fov = 60; break; }
+      default:           p = W(lerp(0.8,2.4,u), -lerp(3.2,1.2,u), lerp(1.5,1.3,u)); l = W(CONFIG.TELE_DIST,0,lerp(1.8,2.3,u)); fov = lerp(52,70,u); break;   // intoBeam
+    }
+    const T = TL, imp = T.impact.t0;
+    // handheld shake: grows with the approach, spikes at the landing, builds again with the portal
+    let amp = 0.05 + 0.10*sstep(6,14,t) + 0.18*sstep(T.landing.t0, imp, t) + (t > imp ? 1.0*Math.exp(-(t-imp)*1.7) : 0)
+            + 0.05*sstep(24,30,t) + 0.14*sstep(T.tele.t0, T.drag.t1, t) + 0.35*sstep(T.pull.t0, T.flash.t0, t);
+    const nx = Math.sin(t*13.1)*0.6 + Math.sin(t*7.7 + 1)*0.4, ny = Math.sin(t*11.3 + 2)*0.6 + Math.sin(t*5.9)*0.4, nz = Math.sin(t*9.7 + 4);
+    p.x += nx*amp*0.09; p.y += ny*amp*0.09; p.z += nz*amp*0.09;
+    camera.position.copy(p); camera.lookAt(l);
+    // optional swipe-to-look (small, drifts back)
+    const k = 1 - Math.exp(-dt*6); Cam.yaw += (Cam.yawT - Cam.yaw)*k; Cam.pitch += (Cam.pitchT - Cam.pitch)*k;
+    if (!Cam.drag){ const d = Math.exp(-dt*0.35); Cam.yawT *= d; Cam.pitchT *= d; }
+    camera.rotateOnWorldAxis(UP, Cam.yaw*0.5); camera.rotateX(-Cam.pitch*0.5);
+    camera.rotateX(ny*amp*0.012); camera.rotateY(nx*amp*0.012); camera.rotateZ(nz*amp*0.02 + Math.sin(t*0.31)*0.012);
+    this.fovNow += (fov - this.fovNow)*Math.min(1, dt*8);
+    if (Math.abs(camera.fov - this.fovNow) > 0.05){ camera.fov = this.fovNow; camera.updateProjectionMatrix(); }
+    const gy = Scene1.pathHeight(clamp(this.s0 + (camera.position.x - this.C0.x)*this.f.x + (camera.position.z - this.C0.z)*this.f.z, 0, Scene1.path.length)) + 0.2;
+    if (camera.position.y < gy) camera.position.y = gy;
+    Scene1.sky.position.copy(camera.position);
+  },
+
+  /* ---------- film grain ---------- */
+  grain(dt){
+    this._g = (this._g || 0) + dt; if (this._g < 0.08) return; this._g = 0;
+    const cv = UI.grain, cx = cv.getContext('2d'), im = cx.createImageData(cv.width, cv.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4){ const v = 90 + Math.random()*150; d[i] = d[i+1] = d[i+2] = v; d[i+3] = 255; }
+    cx.putImageData(im, 0, 0);
+  },
+
+  render(){ renderer.render(Scene1.scene, camera); }
+};
+SceneManager.register(S2);
+
+/* Shared-clock entry point.  startTimeMs = Date.now()-style timestamp at which Scene 2 second 0 happens.
+   Two tablets calling startScene2(sameTimestamp) show the same cutscene at the same moment. */
+async function startScene2(startTimeMs){
+  if (S2.active) return;
+  S2.active = true;
+  S2.startMs = (typeof startTimeMs === 'number' && isFinite(startTimeMs)) ? startTimeMs : Date.now();
+  try { await S2.prepare(); await SceneManager.start('scene2'); }
+  catch (err){ console.error('[scene2]', err); S2.active = false; }
+}
+window.startScene2 = startScene2;
+window.Scene2 = S2;
+
+/* ---------------------------- MAIN LOOP ---------------------------- */
+const clock = new THREE.Clock();
+let emaDt = 1/60, lastAdj = 0;
+function loop(){
+  const dt = Math.min(clock.getDelta(), 0.1);
+  SceneManager.update(dt);
+  // dynamic resolution: if the tablet struggles, quietly lower the pixel ratio
+  emaDt = emaDt*0.95 + dt*0.05;
+  const now = performance.now()/1000;
+  if (now - lastAdj > 3 && emaDt > 1/26 && pixelRatio > 0.75){
+    pixelRatio = Math.max(0.75, pixelRatio - 0.15);
+    renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight);
+    lastAdj = now;
+  }
+}
+
+document.addEventListener('visibilitychange', () => Sound.suspend(document.hidden));
+
+UI.begin.addEventListener('click', async () => {
+  Sound.init(); Sound.start();                       // must happen inside the tap (browser autoplay rules)
+  if (window.top === window) { try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (()=>{})).call(el); } catch(e){} }   // inside the game shell the shell owns fullscreen
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen'); } catch(e){}
+  UI.loading.classList.add('hide');
+  UI.fade.style.opacity = 0;                         // slow fade in from black
+  if (Q.has('scene2')){                              // ?scene2 (and optional ?t=30): skip Scene 1, start Scene 2 right away
+    Sound.birdsOn = false; Sound.setTension(1);
+    Scene1.walked = clamp(CONFIG.S2_TEST_WALKED, 0, Math.max(0, Scene1.path.length - CONFIG.LEAD_IN - 14));
+    Scene1.speedFactor = 0;
+    startScene2(Date.now() - CONFIG.START_T*1000);
+  } else Scene1.begin();
+});
+
+(async function boot(){
+  try {
+    await SceneManager.start('scene1');
+    renderer.setAnimationLoop(loop);
+    if (Q.has('scene2')){ document.querySelector('.box h1').textContent = 'SCENE 2'; UI.status.textContent = 'Loading Scene 2 models…'; await S2.preload(); }
+    UI.status.textContent = 'Ready';
+    UI.begin.hidden = false;
+  } catch (err){
+    console.error(err);
+    UI.status.textContent = (err && err.message ? err.message : 'Error') +
+      ' — check the /models folder and open the page through a web server (not by double-clicking the file).';
+  }
+})();
+</script>
+</body>
+</html>

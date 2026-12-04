@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Horror Couple - Scene 0</title>
+<link href="https://fonts.googleapis.com/css2?family=Creepster&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.140.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.140.0/examples/jsm/"}}</script>
+<script src="config.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--red:#a01418;--bone:#e8e0cf}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--bone);font-family:'Creepster',Impact,'Arial Black',sans-serif;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.85) 100%)}
+#grain{position:fixed;inset:-50%;pointer-events:none;opacity:.14;animation:g .5s steps(4) infinite;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+@keyframes g{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-2%)}100%{transform:translate(0,0)}}
+.scr{position:fixed;inset:0;display:none;padding:5vh 6vw;flex-direction:column;justify-content:center;gap:1.2vh;z-index:5}
+.scr.on{display:flex}
+.btn{background:none;border:0;color:var(--bone);font:inherit;font-size:clamp(30px,7vh,64px);letter-spacing:.06em;text-align:left;padding:.15em .1em;cursor:pointer;text-shadow:0 0 8px #000,2px 2px 0 #000;width:fit-content}
+.btn:active{color:#ff4046;transform:translateX(6px)}
+.btn[disabled]{opacity:.3;pointer-events:none}
+.sm{font-size:clamp(22px,4.5vh,40px)}
+h2{font-weight:400;font-size:clamp(34px,8vh,70px);margin:0 0 1vh;color:var(--red);text-shadow:2px 2px 0 #000}
+p,label,.t{font-family:Georgia,serif;font-size:clamp(14px,2.8vh,24px);text-shadow:1px 1px 3px #000;margin:.3em 0}
+input[type=text]{background:rgba(0,0,0,.6);border:2px solid var(--red);color:var(--bone);font:inherit;font-size:clamp(26px,5vh,46px);padding:.2em .4em;width:min(80vw,420px);outline:0;text-transform:none}
+input[type=range]{width:min(70vw,360px);accent-color:#a01418}
+.err{color:#ff5a5f;min-height:1.4em}
+#code{font-size:clamp(50px,13vh,120px);letter-spacing:.25em;color:var(--bone);text-shadow:0 0 18px var(--red),3px 3px 0 #000}
+.row{display:flex;gap:3vw;align-items:center;flex-wrap:wrap}
+#tag1,#tag2{position:fixed;z-index:4;transform:translate(-50%,-100%);font-size:clamp(18px,3.4vh,32px);text-shadow:0 0 6px #000,2px 2px 0 #000;pointer-events:none;display:none;white-space:nowrap;text-align:center}
+.rd{font-family:Georgia,serif;font-size:.6em;color:#888}.rd.ok{color:#6c6}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:50;display:flex;align-items:center;justify-content:center;font-size:clamp(24px,6vh,50px)}
+#load{position:fixed;inset:0;background:#000;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh}
+#bar{width:min(60vw,420px);height:10px;border:1px solid var(--red)}#bar i{display:block;height:100%;width:0;background:var(--red)}
+#dbg{position:fixed;top:4px;right:6px;z-index:70;font:12px monospace;color:#0f0;white-space:pre;display:none;text-align:right}
+#ver{position:fixed;right:10px;bottom:6px;font:12px Georgia;color:#777;z-index:6}
+/* HUD preview */
+.hud{position:fixed;border:3px solid var(--bone);border-radius:50%;opacity:var(--o,.6);transform:scale(var(--s,1));display:flex;align-items:center;justify-content:center;font:700 14px Georgia;z-index:4;pointer-events:none}
+</style></head><body>
+<canvas id="c"></canvas><div id="vig"></div><div id="grain"></div>
+<div id="tag1"></div><div id="tag2"></div>
+
+<div id="load"><div style="font-size:clamp(28px,6vh,52px)">LOADING...</div><div id="bar"><i></i></div><div class="t" id="lmsg"></div></div>
+
+<div class="scr" id="s-tap" style="align-items:center;text-align:center;cursor:pointer"><h2 style="font-size:clamp(40px,11vh,100px)">HORROR COUPLE</h2><div class="btn" style="animation:g 1s steps(2) infinite">TAP TO START</div></div>
+
+<div class="scr" id="s-menu">
+ <button class="btn" data-go="play">PLAY</button><button class="btn" data-go="settings">SETTINGS</button>
+ <button class="btn" data-go="buttons">BUTTONS</button><button class="btn" data-go="credits">CREDITS</button><button class="btn" id="exit">EXIT</button>
+</div>
+
+<div class="scr" id="s-play">
+ <h2>PLAY</h2><label>PLAYER NAME</label><input type="text" id="name" maxlength="14" placeholder="Player name..."><div class="err" id="perr"></div>
+ <button class="btn" id="bBot">PLAY WITH BOT</button><button class="btn" id="bCreate">CREATE GAME</button><button class="btn" id="bJoin">JOIN GAME</button><button class="btn sm" data-go="menu">BACK</button>
+</div>
+
+<div class="scr" id="s-join">
+ <h2>JOIN GAME</h2><label>ENTER 4-LETTER ROOM CODE</label><input type="text" id="jcode" maxlength="4" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.3em">
+ <div class="err" id="jerr"></div><div class="row"><button class="btn" id="bDoJoin">JOIN</button><button class="btn sm" data-go="play" id="jback">BACK</button></div>
+</div>
+
+<div class="scr" id="s-lobby" style="justify-content:flex-start;pointer-events:none">
+ <div style="pointer-events:auto">
+ <div class="t" id="codeLbl">ROOM CODE</div><div class="row"><div id="code"></div><button class="btn sm" id="bCopy">COPY</button></div>
+ <div class="t" id="status"></div>
+ <div class="row"><button class="btn sm" id="bReady">READY</button><button class="btn" id="bCont">CONTINUE</button><button class="btn sm" id="bLeave">BACK</button></div></div>
+</div>
+
+<div class="scr" id="s-settings"><h2>SETTINGS</h2>
+ <label>MASTER VOLUME</label><input type="range" id="vol" min="0" max="1" step=".05">
+ <label>GRAPHICS</label><div class="row"><button class="btn sm" id="qLow">LOW</button><button class="btn sm" id="qMed">MEDIUM</button><span class="t" id="qNow"></span></div>
+ <button class="btn sm" data-go="menu">BACK</button></div>
+
+<div class="scr" id="s-buttons" style="align-items:center;text-align:center;background:rgba(0,0,0,.35)">
+ <h2>BUTTONS</h2><label>SCALE</label><input type="range" id="hs" min=".6" max="1.6" step=".05"><label>TRANSPARENCY</label><input type="range" id="ho" min=".15" max="1" step=".05">
+ <div class="row"><button class="btn sm" id="hRestore">RESTORE</button><button class="btn sm" id="hSave">SAVE AND EXIT</button></div>
+ <div id="hudp"><div class="hud" style="left:6vw;bottom:10vh;width:150px;height:150px">MOVE</div>
+ <div class="hud" style="right:6vw;top:14vh;width:200px;height:120px;border-radius:12px;border-style:dashed">LOOK AREA</div>
+ <div class="hud" style="right:8vw;bottom:30vh;width:90px;height:90px">USE</div>
+ <div class="hud" style="right:20vw;bottom:8vh;width:90px;height:90px">LIGHT</div>
+ <div class="hud" style="right:6vw;bottom:8vh;width:90px;height:90px">CROUCH</div></div></div>
+
+<div class="scr" id="s-credits"><h2>CREDITS</h2>
+ <p>Room: "Empty Room Abandoned" (empty_room_abandoned.glb)</p><p>Boy: "3D Character Young Boy" (3d_character_young_boy.glb)</p><p>Girl: "Sci-Fi Girl v01" (scifi_girl_v_01.glb)</p>
+ <p>Built with Three.js and PeerJS. Add the real model author names here.</p><button class="btn sm" data-go="menu">BACK</button></div>
+
+<div id="fade"></div><div id="dbg"></div><div id="ver">V. 0.01</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+/* ================= CONFIG ================= */
+const Q=new URLSearchParams(location.search);
+const CONFIG={
+ room:'models/empty_room_abandoned.glb', boy:'models/3d_character_young_boy.glb', girl:'models/scifi_girl_v_01.glb',
+ boyH:1.78, girlH:1.65, roomTargetHeight:3,      // room is rescaled if its height is outside 2-6 m
+ charGap:0.5, charTurn:0.3,                      // half distance between characters / angle toward camera
+ camDist:3.4, camH:1.45,                         // menu camera
+ lobbyCamDist:3.0, lobbyCamH:1.25, lobbyLookY:1.05, lobbyShiftX:0.5, // lobby camera (dist is auto-raised so both chars fit head to feet)
+ lobbyFitHeight:2.8, lobbyFitWidth:2.0,          // metres that must fit on screen (incl. name tags)
+ iceServers:(window.HC_ICE&&window.HC_ICE.length?window.HC_ICE:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]),
+ ARM_DROP_ANGLE:Q.has('arm')?+Q.get('arm'):0.476,   // upper arm swing toward body (rad); URL: ?arm=0.6
+ ARM_AXIS_L:[0.94,0.19,-0.30], ARM_AXIS_R:[0.94,-0.19,0.30],  // local bone axes (normalised in code)
+ FOREARM_BEND:Q.has('bend')?+Q.get('bend'):0.15, FOREARM_SIGN:1, // forearm bend (rad); flip FOREARM_SIGN to -1 if it bends outward; URL: ?bend=0.2
+ peerPrefix:'horrorcouple-', codeChars:'ABCDEFGHJKLMNPQRSTUVWXYZ'.replace(/[OIQ]/g,'')
+};
+const $=id=>document.getElementById(id), DEBUG=/[?&]debug/.test(location.search);
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ================= SETTINGS ================= */
+const S=Object.assign({vol:.7,q:'medium'},ls.get('hc_settings',{}));
+const HUD=Object.assign({scale:1,alpha:.6},ls.get('hc_hud',{}));
+function applyQuality(){ if(renderer){renderer.setPixelRatio(Math.min(devicePixelRatio,S.q==='low'?1:1.5));renderer.setSize(innerWidth,innerHeight,false);} $('qNow').textContent='Current: '+S.q.toUpperCase(); dust&&(dust.visible=true,dust.geometry.setDrawRange(0,S.q==='low'?60:160)); }
+function saveSettings(){ls.set('hc_settings',S);audio.setVol(S.vol)}
+
+/* ================= SCENE / ROOM ================= */
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance'});
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.setClearColor(0x040302);
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x070504,.07);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.05,60);
+scene.add(new THREE.AmbientLight(0x3a2c20,.9));
+const lamp=new THREE.PointLight(0xffa860,1.6,12,1.6);scene.add(lamp);
+let room=null, R={c:new THREE.Vector3(0,0,0),floor:0}, dust=null;
+const raycaster=new THREE.Raycaster();
+function floorAt(x,z,fromY){raycaster.set(new THREE.Vector3(x,fromY,z),new THREE.Vector3(0,-1,0));const h=room?raycaster.intersectObject(room,true):[];return h.length?h[0].point.y:R.floor}
+function makeDust(){const n=160,p=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=R.c.x+(Math.random()-.5)*6;p[i*3+1]=R.floor+Math.random()*3;p[i*3+2]=R.c.z+(Math.random()-.5)*6}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));
+ dust=new THREE.Points(g,new THREE.PointsMaterial({color:0xffd9a0,size:.03,transparent:true,opacity:.5,depthWrite:false}));scene.add(dust);applyQuality()}
+
+/* ================= LOADING ================= */
+const loader=new GLTFLoader();let prog={};
+function setBar(){const v=Object.values(prog);$('bar').firstElementChild.style.width=(v.reduce((a,b)=>a+b,0)/3*100)+'%'}
+function loadGLB(key,url){return new Promise(res=>{loader.load(url,g=>{prog[key]=1;setBar();res(g)},e=>{if(e.total){prog[key]=e.loaded/e.total;setBar()}},err=>{console.warn('[load] failed',url,err);prog[key]=1;setBar();res(null)})})}
+function placeholder(h,color){const m=new THREE.Mesh(new THREE.CapsuleGeometry(.2,h-.4,4,10),new THREE.MeshStandardMaterial({color}));const g=new THREE.Group();m.position.y=h/2;g.add(m);return g}
+function fitChar(obj,h){obj.updateMatrixWorld(true);let b=new THREE.Box3().setFromObject(obj);const sz=b.getSize(new THREE.Vector3());if(sz.y>0.001){obj.scale.multiplyScalar(h/sz.y)}
+ obj.updateMatrixWorld(true);b=new THREE.Box3().setFromObject(obj);const c=b.getCenter(new THREE.Vector3());obj.position.x-=c.x;obj.position.z-=c.z;obj.position.y-=b.min.y;
+ const w=new THREE.Group();w.add(obj);obj.traverse(o=>{if(o.isMesh)o.frustumCulled=false});return w}
+
+/* ================= ROOM ================= */
+async function initRoom(){
+ const g=await loadGLB('room',CONFIG.room);
+ if(!g){console.warn('[room] placeholder floor');room=new THREE.Mesh(new THREE.PlaneGeometry(10,10).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x1a1410}));scene.add(room);return}
+ room=g.scene;room.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.side=THREE.DoubleSide)}});
+ let b=new THREE.Box3().setFromObject(room),h=b.getSize(new THREE.Vector3()).y;
+ if(h<2||h>6){room.scale.multiplyScalar(CONFIG.roomTargetHeight/h)}
+ scene.add(room);room.updateMatrixWorld(true);b=new THREE.Box3().setFromObject(room);
+ b.getCenter(R.c);R.floor=floorAt(R.c.x,R.c.z,b.min.y+(b.max.y-b.min.y)*.6);R.box=b;
+}
+
+/* ================= CHARACTERS ================= */
+const C={boy:null,girl:null,bones:{},base:{}};
+const blob=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,.8)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+function addBlob(parent,y){const m=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:blob,transparent:true,depthWrite:false}));m.position.y=.01;parent.add(m)}
+function findBone(root,key){let f=null;root.traverse(o=>{if(!f&&o.isBone&&o.name.includes(key))f=o});return f}
+async function initBoy(){
+ const g=await loadGLB('boy',CONFIG.boy);let w;
+ if(g){const o=g.scene;w=fitChar(o,CONFIG.boyH);
+  const want={spine:'Spine',neck:'Neck',head:'Head',armL:'LeftArm',armR:'RightArm',foreL:'LeftForeArm',foreR:'RightForeArm'};
+  for(const k in want){const b=findBone(o,want[k]);if(b){C.bones[k]=b;C.base[k]=b.quaternion.clone()}else console.warn('[boy] bone not found',want[k])}
+ }else w=placeholder(CONFIG.boyH,0x3a4a6a);
+ C.boy=new THREE.Group();C.boy.add(w);addBlob(C.boy);C.boy.visible=false;scene.add(C.boy);placeChars();
+}
+async function initGirl(){
+ const g=await loadGLB('girl',CONFIG.girl);let w;
+ if(g){w=fitChar(g.scene,CONFIG.girlH)}else{console.warn('[girl] placeholder');w=placeholder(CONFIG.girlH,0x7a3a5a)}
+ C.girl=new THREE.Group();C.girl.add(w);C.girlInner=w;addBlob(C.girl);C.girl.visible=false;scene.add(C.girl);placeChars();perfWatch=true;
+}
+function placeChars(){const gap=CONFIG.charGap,fy=(x,z)=>floorAt(x,z,R.floor+1.5);
+ if(C.boy){const x=R.c.x-gap,z=R.c.z;C.boy.position.set(x,fy(x,z),z);C.boy.rotation.y=CONFIG.charTurn}
+ if(C.girl){const x=R.c.x+gap,z=R.c.z;C.girl.position.set(x,fy(x,z),z);C.girl.rotation.y=-CONFIG.charTurn}}
+const _q=new THREE.Quaternion(),_e=new THREE.Euler();
+function off(k,x,y,z){const b=C.bones[k];if(!b)return;_q.setFromEuler(_e.set(x,y,z));b.quaternion.copy(C.base[k]).multiply(_q)}
+const _ax=new THREE.Vector3();
+function offAxis(k,axis,ang){const b=C.bones[k];if(!b)return;_q.setFromAxisAngle(_ax.fromArray(axis).normalize(),ang);b.quaternion.copy(C.base[k]).multiply(_q)}
+let headT=0,headTarget=0,headCur=0;
+function animChars(t,dt){
+ if(C.boy&&C.boy.visible){
+  off('spine',Math.sin(t*1.6)*.015,Math.sin(t*.5)*.02,0);
+  C.boy.position.x+=0; if(C.bones.neck)off('neck',0,headCur*.4,0);
+  if(t>headT){headTarget=headTarget?0:.55;headT=t+(headTarget?2.5:5)+Math.random()*4}
+  headCur+=(headTarget-headCur)*Math.min(1,dt*2);off('head',0,headCur*.6,0);
+  offAxis('armL',CONFIG.ARM_AXIS_L,CONFIG.ARM_DROP_ANGLE+Math.sin(t*1.1)*.01);offAxis('armR',CONFIG.ARM_AXIS_R,CONFIG.ARM_DROP_ANGLE+Math.sin(t*1.1+1)*.01);
+  offAxis('foreL',CONFIG.ARM_AXIS_L,CONFIG.FOREARM_BEND*CONFIG.FOREARM_SIGN);offAxis('foreR',CONFIG.ARM_AXIS_R,CONFIG.FOREARM_BEND*CONFIG.FOREARM_SIGN);
+ }
+ if(C.girl&&C.girl.visible){C.girl.rotation.z=Math.sin(t*.7)*.01;C.girl.rotation.y=-CONFIG.charTurn+Math.sin(t*.4)*.025;const s=1+Math.sin(t*1.5)*.004;C.girlInner.scale.set(1,s,1)}
+}
+
+/* ================= AUDIO ================= */
+const audio=(()=>{let ctx,master,started=false;
+ const noise=()=>{const b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource();s.buffer=b;s.loop=true;return s};
+ function creak(){if(!ctx)return;const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain(),t=ctx.currentTime,d=.6+Math.random()*1.2;
+  o.type='sawtooth';o.frequency.setValueAtTime(90+Math.random()*60,t);o.frequency.exponentialRampToValueAtTime(50+Math.random()*40,t+d);f.type='bandpass';f.frequency.value=300+Math.random()*300;f.Q.value=8;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+d*.3);g.gain.linearRampToValueAtTime(0,t+d);o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+d+.1);setTimeout(creak,6000+Math.random()*12000)}
+ return{kill(){try{ctx&&ctx.close()}catch(e){}ctx=null;started=true},start(){if(started)return;started=true;try{ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.gain.value=S.vol;master.connect(ctx.destination);
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=200;lp.connect(master);
+  [55,57.3,110].forEach((fr,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=fr;g.gain.value=i==2?.03:.16;o.connect(g);g.connect(lp);o.start()});
+  const n=noise(),bp=ctx.createBiquadFilter(),wg=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();bp.type='bandpass';bp.frequency.value=500;bp.Q.value=.8;wg.gain.value=.05;lfo.frequency.value=.12;lg.gain.value=.04;lfo.connect(lg);lg.connect(wg.gain);n.connect(bp);bp.connect(wg);wg.connect(master);n.start();lfo.start();
+  if(ctx.state==='suspended')ctx.resume();setTimeout(creak,4000)}catch(e){console.warn('[audio]',e)}},
+  setVol(v){if(master)master.gain.value=v}}})();
+
+/* ================= NETWORK ================= */
+const net={role:null,peer:null,conn:null,code:'',myName:'Player',pName:'',myReady:false,pReady:false,present:false};
+const FAILMSG='Could not connect. Both tablets need internet. Try switching one of them to WiFi, or play with the bot.';
+const PCFG={config:{iceServers:CONFIG.iceServers}};
+const genCode=()=>Array.from({length:4},()=>CONFIG.codeChars[Math.random()*CONFIG.codeChars.length|0]).join('');
+function send(m){try{if(net.conn&&net.conn.open)net.conn.send(m)}catch(e){}}
+function netReset(){const c=net.conn,p=net.peer;net.role=null;net.conn=null;net.peer=null;try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}Object.assign(net,{role:null,peer:null,conn:null,pName:'',myReady:false,pReady:false,present:false});clearTimeout(net.to)}
+function wire(c){
+ c.on('open',()=>{clearTimeout(net.to);net.present=true;net.pReady=false;send({t:'hello',name:net.myName});send({t:'ready',v:net.myReady});if(net.role==='join')show('lobby');lobbyUpdate()});
+ c.on('data',m=>{if(window.__released||!m||!m.t)return;
+  if(m.t==='hello'){net.pName=String(m.name||'').slice(0,14);net.present=true}
+  else if(m.t==='ready')net.pReady=!!m.v;
+  else if(m.t==='full')joinFail('Room full');
+  else if(m.t==='start')doStart(m.at);
+  else if(m.t==='leave')partnerGone();
+  lobbyUpdate()});
+ c.on('close',partnerGone);c.on('error',e=>console.warn('[net] conn error',e));
+}
+function partnerGone(){if(window.__released)return;if(net.role==='host'){net.conn=null;net.present=false;net.pName='';net.pReady=false;lobbyUpdate()}else if(net.role==='join'){cur==='lobby'?hostLeft():joinFail(FAILMSG)}}
+function hostLeft(){netReset();show('play');$('perr').textContent='Host left the room'}
+function hostGame(){netReset();net.role='host';net.code=genCode();
+ const p=net.peer=new Peer(CONFIG.peerPrefix+net.code,PCFG);
+ p.on('open',()=>lobbyUpdate());
+ p.on('error',e=>{console.warn('[net] peer error',e.type,e);net.lastErr=e.type;if(e.type==='unavailable-id'){hostGame();return}$('status').textContent=FAILMSG});
+ p.on('connection',c=>{if(net.conn&&net.conn.open){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),400)});return}net.conn=c;wire(c)});
+ enterLobby()}
+function joinGame(code){netReset();net.role='join';net.code=code;
+ const p=net.peer=new Peer(undefined,PCFG);
+ p.on('open',()=>{net.conn=p.connect(CONFIG.peerPrefix+code,{reliable:true});wire(net.conn);net.to=setTimeout(()=>{net.lastErr='timeout';console.warn('[net] join timeout');joinFail(FAILMSG)},15000)});
+ p.on('error',e=>{console.warn('[net] peer error',e.type,e);net.lastErr=e.type;joinFail(e.type==='peer-unavailable'?'Room not found':FAILMSG)});
+ $('jerr').textContent='Connecting...';}
+function joinFail(msg){netReset();show('join');$('jerr').textContent=msg}
+function botGame(){netReset();net.role='bot';net.present=true;net.pName='Bot';net.pReady=true;enterLobby()}
+function leaveRoom(){send({t:'leave'});netReset();show('play')}
+
+/* ================= SCENE HOOKS ================= */
+function doStart(at){const wait=Math.max(0,at-Date.now()),f=$('fade');f.style.transition='opacity '+wait+'ms linear';f.style.opacity=1;
+ setTimeout(()=>{document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));['tag1','tag2'].forEach(i=>$(i).style.display='none');
+  if(typeof window.startScene1==='function'){try{window.startScene1(at)}catch(e){console.error(e)}}else{f.style.transition='none';f.textContent='Scene 1 goes here'}},wait)}
+
+/* ================= UI / SCREENS ================= */
+let cur='tap',inLobby=false;
+function show(n){cur=n;document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='s-'+n));inLobby=n==='lobby';if(!inLobby){C.boy&&(C.boy.visible=false);C.girl&&(C.girl.visible=false);$('tag1').style.display=$('tag2').style.display='none'}
+ if(n==='settings'){$('vol').value=S.vol;applyQuality()} if(n==='buttons'){$('hs').value=HUD.scale;$('ho').value=HUD.alpha;hudApply()} if(n==='play'){$('name').value=net.myName;$('perr').textContent=''}}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+$('s-tap').onclick=()=>{audio.start();show('menu')};
+$('exit').onclick=()=>{document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$('fade').style.cssText='opacity:1;transition:none';$('fade').textContent='Thanks for playing'};
+function takeName(){const n=($('name').value||'').trim().slice(0,14);net.myName=n;ls.set('hc_name',n);return n}
+$('bBot').onclick=()=>{takeName();botGame()};$('bCreate').onclick=()=>{takeName();hostGame()};$('bJoin').onclick=()=>{takeName();$('jerr').textContent='';$('jcode').value='';show('join')};
+$('jback').onclick=()=>{netReset()};
+$('bDoJoin').onclick=()=>{const c=$('jcode').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4){$('jerr').textContent='Enter a 4-letter code';return}joinGame(c)};
+$('bCopy').onclick=()=>{const t=net.code;try{navigator.clipboard.writeText(t)}catch(e){}$('bCopy').textContent='COPIED';setTimeout(()=>$('bCopy').textContent='COPY',1200)};
+$('bReady').onclick=()=>{net.myReady=!net.myReady;send({t:'ready',v:net.myReady});lobbyUpdate()};
+$('bLeave').onclick=leaveRoom;
+$('bCont').onclick=()=>{if(!net.present)return;const at=Date.now()+1500;send({t:'start',at});doStart(at)};
+function enterLobby(){show('lobby');lobbyUpdate()}
+function lobbyUpdate(){if(!inLobby&&cur!=='lobby')return;
+ const host=net.role!=='join',bot=net.role==='bot';
+ $('code').textContent=bot?'':net.code;$('codeLbl').style.display=$('code').parentElement.style.display=bot?'none':'';
+ $('status').innerHTML=bot?'Playing with a bot':(net.present?'Partner connected':'Waiting for partner...');
+ $('bCont').style.display=host?'':'none';$('bCont').disabled=!net.present;$('bReady').style.display=bot?'none':'';
+ $('bReady').textContent=net.myReady?'NOT READY':'READY';
+ const hostName=(host?net.myName:net.pName)||'Player', guestName=host?(net.present?(bot?'Bot':(net.pName||'Girl')):''):(net.myName||'Girl');
+ const hostR=host?net.myReady:net.pReady, guestR=bot?true:(host?net.pReady:net.myReady);
+ const tag=(el,n,r,on)=>{el.dataset.on=on?1:0;el.innerHTML=n+' <span class="rd '+(r?'ok':'')+'">'+(r?'● ready':'○')+'</span>'};
+ tag($('tag1'),hostName,hostR,true);tag($('tag2'),guestName,guestR,net.present);
+ if(C.boy)C.boy.visible=true;if(C.girl)C.girl.visible=net.present;}
+const _v=new THREE.Vector3();
+function updateTags(){[['tag1',C.boy],['tag2',C.girl]].forEach(([id,o])=>{const el=$(id);if(!inLobby||!o||!o.visible||el.dataset.on!=='1'){el.style.display='none';return}
+ _v.copy(o.position);_v.y+=(o===C.boy?CONFIG.boyH:CONFIG.girlH)+.15;_v.project(camera);el.style.display='block';el.style.left=(_v.x*.5+.5)*innerWidth+'px';el.style.top=(-_v.y*.5+.5)*innerHeight+'px'})}
+/* settings + buttons */
+$('vol').oninput=e=>{S.vol=+e.target.value;saveSettings()};
+$('qLow').onclick=()=>{S.q='low';saveSettings();applyQuality()};$('qMed').onclick=()=>{S.q='medium';saveSettings();applyQuality()};
+function hudApply(){const r=$('hudp').style;r.setProperty('--s',HUD.scale);r.setProperty('--o',HUD.alpha);document.querySelectorAll('.hud').forEach(h=>{h.style.setProperty('--s',HUD.scale);h.style.setProperty('--o',HUD.alpha)})}
+$('hs').oninput=e=>{HUD.scale=+e.target.value;hudApply()};$('ho').oninput=e=>{HUD.alpha=+e.target.value;hudApply()};
+$('hRestore').onclick=()=>{HUD.scale=1;HUD.alpha=.6;$('hs').value=1;$('ho').value=.6;hudApply()};
+$('hSave').onclick=()=>{ls.set('hc_hud',HUD);show('menu')};
+
+/* ================= MAIN LOOP ================= */
+let perfWatch=false,frames=0,acc=0,fps=60,last=performance.now(),warned=false;
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false)}
+addEventListener('resize',resize);
+const camPos=new THREE.Vector3(),look=new THREE.Vector3();
+function loop(now){if(window.__released)return;requestAnimationFrame(loop);const dt=Math.min(.1,(now-last)/1000);last=now;const t=now/1000;
+ acc+=dt;frames++;if(acc>=1){fps=frames/acc;frames=acc=0;if(perfWatch&&fps<30&&!warned){warned=true;console.warn('[perf] FPS below 30:',fps.toFixed(1),'- consider lowering graphics or decimating the girl model')}}
+ lamp.position.set(R.c.x,R.floor+2.3,R.c.z+.5);lamp.intensity=1.5+Math.sin(t*9)*.12+Math.sin(t*23)*.08+(Math.random()<.02?-.5:0);
+ const th=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+ const need=Math.max(CONFIG.lobbyFitHeight/(2*th),CONFIG.lobbyFitWidth/(2*th*camera.aspect));
+ const dist=inLobby?Math.max(CONFIG.lobbyCamDist,need):CONFIG.camDist, shx=inLobby?CONFIG.lobbyShiftX:0;
+ camPos.set(R.c.x-shx+Math.sin(t*.12)*.2,R.floor+(inLobby?CONFIG.lobbyCamH:CONFIG.camH)+Math.sin(t*.17)*.03,R.c.z+dist);
+ if(R.box){camPos.z=Math.max(Math.min(camPos.z,R.box.max.z-.3),R.c.z+(inLobby?need:1.5));camPos.x=THREE.MathUtils.clamp(camPos.x,R.box.min.x+.3,R.box.max.x-.3)}
+ camera.position.lerp(camPos,.05);look.set(R.c.x-shx+Math.sin(t*.1)*.1,R.floor+(inLobby?CONFIG.lobbyLookY:1.15),R.c.z);camera.lookAt(look);
+ if(dust){const p=dust.geometry.attributes.position.array;for(let i=0;i<p.length;i+=3){p[i+1]+=Math.sin(t+i)*.0007-.0004;p[i]+=Math.sin(t*.3+i)*.0006;if(p[i+1]<R.floor)p[i+1]=R.floor+3}dust.geometry.attributes.position.needsUpdate=true}
+ animChars(t,dt);updateTags();renderer.render(scene,camera);
+ if(DEBUG)$('dbg').textContent='FPS '+fps.toFixed(0)+'\nrole '+(net.role||'-')+' conn '+(net.present?'open':'none')+'\nroom '+(net.code||'-')+'\nerr '+(net.lastErr||'-')}
+if(DEBUG)$('dbg').style.display='block';
+
+/* ================= BOOT ================= */
+(async()=>{
+ net.myName=ls.get('hc_name','');resize();applyQuality();
+ await initRoom();makeDust();await initBoy();
+ $('load').style.display='none';show('tap');requestAnimationFrame(loop);
+ initGirl().then(()=>{if(inLobby)lobbyUpdate()});   // heavy model loads last
+})();
+window.__hc={net,CONFIG};
+/* called by the game shell when the menu is left: frees the GPU/audio but keeps the network connection alive */
+window.__hcRelease=()=>{window.__released=true;try{audio.kill()}catch(e){}
+ try{scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{for(const k in m){if(m[k]&&m[k].isTexture)m[k].dispose()}m.dispose()})});renderer.dispose();renderer.forceContextLoss()}catch(e){console.warn(e)}
+ try{$('c').remove()}catch(e){}};
+</script></body></html>

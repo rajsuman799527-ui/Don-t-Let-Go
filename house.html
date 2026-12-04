@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Scene 3 - Wake Up</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#s3{position:fixed;inset:0;background:#000;overflow:hidden;touch-action:none;--hs:1;--ha:.6;z-index:50}
+#s3 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;will-change:filter}
+#s3 .fx{position:absolute;inset:0;pointer-events:none}
+#s3vig{background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(0,0,0,.82) 100%)}
+#s3grain{position:absolute;inset:-60px;pointer-events:none;opacity:.11;animation:s3grain .55s steps(1) infinite}
+@keyframes s3grain{0%{transform:translate(0,0)}20%{transform:translate(-23px,17px)}40%{transform:translate(19px,-31px)}60%{transform:translate(-37px,-9px)}80%{transform:translate(27px,29px)}100%{transform:translate(0,0)}}
+#s3 .lid{position:absolute;left:0;right:0;height:53%;background:#000;pointer-events:none;will-change:transform}
+#s3lidT{top:0;box-shadow:0 18px 40px 16px #000;transform:translateY(0)}
+#s3lidB{bottom:0;box-shadow:0 -18px 40px 16px #000;transform:translateY(0)}
+#s3sub{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);max-width:80%;text-align:center;color:#e9eef5;font-size:clamp(16px,2.6vw,24px);letter-spacing:.02em;padding:6px 16px;border-radius:8px;background:rgba(0,0,0,.45);text-shadow:0 2px 6px #000;opacity:0;transition:opacity .45s;pointer-events:none}
+#s3load{position:absolute;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9aa7b5;z-index:30;transition:opacity .8s}
+#s3load .lt{font-size:15px;letter-spacing:.3em;margin-bottom:18px;text-transform:uppercase}
+#s3load .bar{width:min(60vw,420px);height:6px;border:1px solid #3a4452;border-radius:4px;overflow:hidden}
+#s3load .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5b6b80,#c9d6e6)}
+#s3load .ls{margin-top:12px;font-size:12px;color:#6c7886;min-height:1em}
+#s3gate{position:absolute;inset:0;z-index:31;display:none;align-items:center;justify-content:center;color:#cfd8e3;font-size:22px;letter-spacing:.25em;background:#000;text-transform:uppercase}
+#s3rope{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:none;gap:18px;z-index:10;pointer-events:none}
+#s3rope .rb{width:min(36vw,280px)}
+#s3rope .rl{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.14em;color:#b9c4d0;margin-bottom:4px;text-transform:uppercase;text-shadow:0 1px 3px #000}
+#s3rope .rt{height:12px;border:1px solid rgba(190,205,225,.55);border-radius:7px;background:rgba(0,0,0,.5);overflow:hidden}
+#s3rope .rt i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b6b3f,#e7c27d)}
+#s3rope .rb.free .rt i{background:linear-gradient(90deg,#4f8a62,#9be0ae)}
+.s3btn{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#eaf0f7;font-weight:700;letter-spacing:.08em;border:2px solid rgba(220,230,245,.7);background:rgba(20,26,34,.55);box-shadow:0 0 18px rgba(0,0,0,.6);touch-action:none;transform:scale(var(--hs));transition:opacity .6s,background .1s;cursor:pointer}
+.s3btn.act{background:rgba(160,180,210,.5);transform:scale(calc(var(--hs)*.92))}
+.s3btn svg{width:46%;height:46%;stroke:#eaf0f7;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.s3btn span{font-size:12px;margin-top:2px}
+#s3pull{right:5vw;bottom:15vh;width:120px;height:120px;display:none;z-index:12;opacity:.88}
+#s3pull span{font-size:17px}
+#s3help{width:92px;height:92px;display:none;z-index:12;opacity:.92;left:0;top:0;border-color:#9be0ae;color:#c9f5d6}
+#s3help svg{stroke:#c9f5d6}
+#s3tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);padding:2px 10px;border-radius:10px;background:rgba(10,14,20,.6);color:#dfe8f3;font-size:13px;letter-spacing:.12em;pointer-events:none;display:none;z-index:6;white-space:nowrap}
+#s3joy{left:4vw;bottom:9vh;width:150px;height:150px;opacity:0;z-index:12;border-radius:50%;background:rgba(20,26,34,.35);transform:scale(var(--hs));transform-origin:30% 70%;transition:opacity .6s;touch-action:none}
+#s3joy i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(210,224,242,.55);border:2px solid rgba(220,230,245,.8)}
+#s3look{position:absolute;right:0;top:0;width:58%;height:100%;z-index:4;touch-action:none;opacity:1}
+.hb{width:74px;height:74px;opacity:0;z-index:12}
+#s3use{right:5vw;bottom:24vh}
+#s3light{right:calc(5vw + 90px);bottom:12vh}
+#s3crouch{right:calc(5vw + 5px);bottom:7vh}
+#s3chat{right:2vw;top:2vh;width:52px;height:52px}
+#s3joy,.hb{pointer-events:none}
+.hint{position:absolute;z-index:14;font-size:13px;letter-spacing:.06em;color:#dfe8f3;background:rgba(0,0,0,.55);padding:3px 9px;border-radius:7px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+#s3dbg{position:absolute;left:8px;top:8px;z-index:40;font:11px/1.35 ui-monospace,Menlo,monospace;color:#9fe3a8;background:rgba(0,0,0,.55);padding:5px 8px;border-radius:5px;white-space:pre;pointer-events:none;display:none}
+#s3toast{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:15;color:#dfe8f3;font-size:18px;background:rgba(0,0,0,.5);padding:6px 16px;border-radius:8px;opacity:0;transition:opacity .4s;pointer-events:none}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.140.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.140.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="s3-mount"></div>
+<script type="module">
+/* =====================================================================================
+   SCENE 3  -  "WAKE UP"  (couple wakes inside the house, hands tied)
+   Entry point : window.startScene3(startTimeMs, opts)    opts: {role, names, conn}
+   Exit hook   : window.onScene3End = (info)=>{}          (optional)
+   Network     : window.Scene3Net  {send(msg), onMessage(msg), connected, attachPeer(conn)}
+   Test flags  : ?scene3  ?skiprope  ?debug  ?quality=medium
+   ===================================================================================== */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+/* ============================ CONFIG (every tunable value) ============================ */
+const CONFIG = {
+  QUALITY: 'low',                 // 'low' | 'medium' (medium = flashlight shadows). ?quality=medium also works
+  MAX_PIXEL_RATIO: 1.5,
+  // ---- models ----
+  MODEL_BASE: 'models/',
+  HOUSE_FILE: 'home_alone_final.glb',
+  BOY_FILE:   '3d_character_young_boy.glb',
+  GIRL_FILE:  'scifi_girl_v_01.glb',
+  FILE_WEIGHTS: { house: 6.8, boy: 3.5, girl: 9.1 },   // MB, only for the loading bar
+  MAX_TEXTURE_SIZE: 1024,         // textures bigger than this are downscaled at load (tablet memory)
+  HOUSE_DOUBLE_SIDED: true,       // true = walls visible from both sides (fixes invisible interior walls)
+  // ---- house scale / placement ----
+  HOUSE_SCALE: null,              // null = auto (see ROOM_HEIGHT). Number = fixed scale factor. >1 bigger house
+  ROOM_HEIGHT: 2.6,               // auto scale makes the most common floor-to-ceiling gap this tall (metres)
+  HOUSE_FALLBACK_HEIGHT: 8,       // if auto scale cannot measure rooms: whole house height in metres
+  HOUSE_RECENTER: true,           // move house so its bbox centre is x/z = 0 and its lowest point y = 0
+  // ---- spawn (world coordinates AFTER scaling/recentering; see ?debug) ----
+  SPAWN_POS: null,                // e.g. [2.5, 0, -1.0]  (y is ignored: the floor is found by a downward raycast)
+  SPAWN_YAW: null,                // radians, direction the player looks. null = auto
+  PARTNER_RIGHT: 0.95,            // partner offset to the player's right (m)
+  PARTNER_FORWARD: 0.30,          // partner offset in front of the player (m)
+  PARTNER_TURN: 1.0,              // radians the partner is turned toward the player (0 = same direction as you)
+  CAM_YAW_TO_PARTNER: 0.38,       // sitting camera turned this much to the right so the partner is in view
+  DOOR_PROP: true,                // draw a door on the wall in front of the player
+  DOOR_YAW_OFFSET: 0.0,           // door direction relative to SPAWN_YAW (radians)
+  // ---- heights (metres) ----
+  CAMERA_HEIGHT: 1.6,             // standing eye height
+  CAMERA_HEIGHT_CROUCH: 1.05,
+  CAMERA_HEIGHT_SIT: 0.95,
+  CAMERA_HEIGHT_LYING: 0.17,
+  BOY_HEIGHT: 1.45,
+  GIRL_HEIGHT: 1.62,
+  GIRL_SIT_LOWER: 0.50,           // fraction of her height she is lowered when "sitting" (static mesh, no skeleton)
+  GIRL_SIT_TILT: 0.13,            // radians she leans forward while sitting
+  GIRL_YAW_FIX: 0,                // set Math.PI if the girl faces backwards
+  BOY_YAW_FIX: 0,
+  // ---- timeline ----
+  WAKE_DURATION: 12,              // seconds of wake up before the rope phase
+  SUBTITLES_WAKE: [               // editable: t = seconds from start, d = duration
+    { t: 3.4, d: 2.6, text: 'Where... where are we?' },
+    { t: 6.6, d: 2.4, text: 'My hands...' },
+    { t: 9.4, d: 2.6, text: "Don't move. I'm here." }
+  ],
+  TEXT_IT_LEFT: 'It left. Hurry.',
+  TEXT_FREE: 'We have to get out of here.',
+  TEXT_PARTNER_FREE: 'Your partner is free - they are helping you!',
+  NAME_BOY: 'LEO', NAME_GIRL: 'MIA', // or set window.PLAYER_NAMES = {boy:'..', girl:'..'}
+  // ---- rope ----
+  ROPE_TAP: 3.2,                  // progress added per tap (0..100 bar)
+  ROPE_DECAY: 6.0,                // progress lost per second when not tapping
+  ROPE_DECAY_DELAY: 0.35,         // seconds after the last tap before decay starts
+  HELP_BONUS: 4.5,                // progress per HELP tap added to the partner's rope
+  HELP_FREE_SECONDS_BONUS: 0,
+  SHAKE_PER_TAP: 1.0,             // camera shake impulse per tap
+  // ---- pressure ----
+  FOOTSTEP_TIMER: 75,             // seconds (from the end of wake up) until the monster leaves
+  STEP_INTERVAL: 1.15,            // seconds between heavy footsteps at the start
+  // ---- bot ----
+  BOT_RATE: [3, 5],               // taps per second inside a burst
+  BOT_BURST: [1.8, 3.6],          // burst length (s)
+  BOT_PAUSE: [0.6, 1.8],          // pause length (s)
+  BOT_START_DELAY: [1.0, 3.5],    // after wake up
+  BOT_HELP_DELAY: 3.2,            // s after the bot is free until it starts helping
+  NET_TIMEOUT_MS: 9000,           // connected partner silent this long during the rope phase -> bot takes over
+  // ---- free roam ----
+  MOVE_SPEED: 2.3, CROUCH_SPEED: 1.1, LOOK_SENS: 0.0042, INVERT_Y: false,
+  PLAYER_RADIUS: 0.28, STEP_HEIGHT: 0.55,
+  FLASHLIGHT_START_ON: true, FLASHLIGHT_INTENSITY: 2.2, FLASHLIGHT_DISTANCE: 16,
+  EXIT_POS: null, EXIT_RADIUS: 1.2,   // optional [x,y,z]: reaching it calls window.onScene3End
+  CONTROL_STAGGER: 0.8,           // seconds between controls fading in
+  // ---- look ----
+  FOG_DENSITY: 0.15, FOG_DENSITY_ROAM: 0.09, FOG_COLOR: 0x06080c,
+  AMBIENT_INTENSITY: 0.42, AMBIENT_SKY: 0x34455e, AMBIENT_GROUND: 0x0d0b0b,
+  BULB_COLOR: 0xffb36b, BULB_INTENSITY: 1.5, BULB_DISTANCE: 9,
+  DUST_COUNT: 220, HOUSE_TINT: 0.85,
+  // ---- audio ----
+  MASTER_GAIN: 0.8,
+  // ---- boy pose (degrees, verified by forward kinematics on the rig) ----
+  POSE: {
+    SIT_HIPS_Y: 0.13,             // hips bone height in model units when seated on the floor
+    THIGH: -135, KNEE: 94, FOOT: 41, LEG_SPLAY: 6,
+    SPINE_SIT: 6, HEAD_BOW: 28, NECK_BOW: 12,
+    ARM_ADDUCT: 27,               // brings the A-pose arms (27 deg out) down to the sides
+    TIED_ARM_X: 30, TIED_FORE_X: -20, TIED_FORE_Z: -48,
+    FRONT_ARM_X: -30, FRONT_FORE_X: -60, FRONT_FORE_Z: -82,
+    CROUCH_HIPS_Y: 0.70, CROUCH_THIGH: -60, CROUCH_KNEE: 100
+  }
+};
+window.SCENE3_CONFIG = CONFIG;
+
+/* ============================ helpers ============================ */
+const Q = new URLSearchParams(location.search);
+const DEBUG = Q.has('debug'), SKIPROPE = Q.has('skiprope');
+const AUTOSTART = Q.has('scene3') || SKIPROPE;
+if (Q.get('quality') === 'medium') CONFIG.QUALITY = 'medium';
+const V3 = THREE.Vector3, D2R = Math.PI / 180;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const rndr = r => rnd(r[0], r[1]);
+const log = (...a) => console.log('[Scene3]', ...a);
+const warn = (...a) => console.warn('[Scene3]', ...a);
+const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+
+/* ============================ network layer ============================ */
+const Net = window.Scene3Net = {
+  connected: false,
+  send(msg) { /* replace with: Scene3Net.send = m => conn.send(m)  (or use attachPeer) */ },
+  onMessage(msg) { if (Net._handler) Net._handler(msg); },   // call this from conn.on('data', ...)
+  attachPeer(conn) {                                        // convenience for a PeerJS DataConnection
+    Net.connected = true;
+    Net.send = m => { try { if (conn.open !== false) conn.send(m); } catch (e) {} };
+    conn.on('data', m => Net.onMessage(m));
+    conn.on('close', () => { Net.connected = false; });
+  },
+  _handler: null
+};
+
+/* ============================ audio (Web Audio, all synthesized) ============================ */
+class S3Audio {
+  constructor(masterGain) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ok = !!AC; if (!AC) return;
+    const c = this.ctx = new AC();
+    this.master = c.createGain(); this.master.gain.value = masterGain;
+    const comp = c.createDynamicsCompressor(); this.master.connect(comp); comp.connect(c.destination);
+    this.bus = c.createGain(); this.bus.connect(this.master);
+    this.verb = c.createConvolver(); this.verb.buffer = this._ir(1.9, 2.6);
+    const vg = c.createGain(); vg.gain.value = 0.55; this.verb.connect(vg); vg.connect(this.master);
+    this.send = c.createGain(); this.send.connect(this.verb);
+    const len = c.sampleRate * 2, nb = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = nb; this.masterBase = masterGain; this.drone = null;
+  }
+  _ir(sec, decay) {
+    const c = this.ctx, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
+    return b;
+  }
+  resume() { if (this.ok && this.ctx.state === 'suspended') return this.ctx.resume().catch(() => {}); }
+  get running() { return this.ok && this.ctx.state === 'running'; }
+  get t() { return this.ok ? this.ctx.currentTime : 0; }
+  _route(node, wet = 0.2, pan = 0) {
+    const c = this.ctx; let out = node;
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node.connect(p); out = p; }
+    out.connect(this.bus);
+    if (wet > 0) { const g = c.createGain(); g.gain.value = wet; out.connect(g); g.connect(this.send); }
+  }
+  _env(g, t, a, peak, dur) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+  tone(type, f0, f1, t, dur, peak, wet = 0.2, pan = 0, attack = 0.01) {
+    if (!this.ok) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(10, f1), t + dur);
+    this._env(g, t, attack, peak, dur); o.connect(g); this._route(g, wet, pan); o.start(t); o.stop(t + dur + 0.05);
+  }
+  noiseBurst(t, dur, peak, o = {}) {
+    if (!this.ok) return; const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t);
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + dur); f.Q.value = o.q || 1;
+    this._env(g, t, o.attack || 0.005, peak, dur); s.connect(f); f.connect(g); this._route(g, o.wet ?? 0.15, o.pan || 0);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  startDrone() {
+    if (!this.ok || this.drone) return; const c = this.ctx;
+    const g = c.createGain(); g.gain.value = 0.0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150;
+    [[41.2, 'sawtooth', .5], [55, 'sine', .8], [58.3, 'sine', .4], [82.4, 'triangle', .15]].forEach(([f, ty, v]) => {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; og.gain.value = v; o.connect(og); og.connect(lp); o.start(); });
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.03; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    lp.connect(g); this._route(g, 0.1); g.gain.linearRampToValueAtTime(0.11, this.t + 3);
+    this.drone = { g, lp };
+  }
+  setTension(x) { if (!this.drone) return; const t = this.t; this.drone.lp.frequency.setTargetAtTime(150 + x * 420, t, 0.5); this.drone.g.gain.setTargetAtTime(0.11 + x * 0.1, t, 0.6); }
+  heartbeat(v) { const t = this.t; this.tone('sine', 66, 36, t, 0.16, 0.5 * v, 0.05); this.tone('sine', 58, 32, t + 0.21, 0.18, 0.38 * v, 0.05); this.noiseBurst(t, 0.1, 0.05 * v, { type: 'lowpass', f: 180, wet: 0 }); }
+  breath(v, inhale) { const t = this.t, d = inhale ? 1.3 : 1.9;
+    this.noiseBurst(t, d, 0.16 * v, { type: 'bandpass', f: inhale ? 500 : 380, f1: inhale ? 900 : 260, q: 0.7, attack: d * 0.4, wet: 0.35 }); }
+  drip() { const t = this.t, f = rnd(900, 1500); this.tone('sine', f, f * 0.45, t, 0.09, 0.09, 0.9, rnd(-.6, .6)); this.tone('sine', f * 1.5, f * .7, t + 0.01, 0.05, 0.03, 0.9); }
+  creak(v = 0.5) { const t = this.t, f = rnd(80, 130);
+    this.tone('sawtooth', f, f * 1.8, t, 0.7, 0.05 * v, 0.6, rnd(-.7, .7), 0.2);
+    this.noiseBurst(t, 0.7, 0.05 * v, { f: 300, f1: 600, q: 6, wet: 0.5, attack: 0.25 }); }
+  ropeCreak() { const t = this.t, f = rnd(110, 190);
+    this.tone('sawtooth', f, f * rnd(1.2, 1.7), t, 0.16, 0.05, 0.25);
+    this.noiseBurst(t, 0.14, 0.09, { f: rnd(1400, 2400), q: 3, wet: 0.2 }); }
+  snap() { const t = this.t;
+    this.noiseBurst(t, 0.07, 0.6, { type: 'highpass', f: 2200, wet: 0.3 }); this.tone('sine', 260, 70, t, 0.18, 0.55, 0.3); this.noiseBurst(t + 0.02, 0.25, 0.12, { type: 'lowpass', f: 500, wet: 0.4 }); }
+  step(vol, pan, bright) { const t = this.t;
+    this.tone('sine', 82, 38, t, 0.22, 0.8 * vol, 0.45, pan); this.noiseBurst(t, 0.14, 0.7 * vol, { type: 'lowpass', f: 220 + bright * 900, wet: 0.4, pan });
+    this.noiseBurst(t + 0.015, 0.05, 0.12 * vol * bright, { f: 1800, q: 1.5, wet: 0.2, pan }); }
+  rattle(v = 0.6) { const t = this.t; let k = 0;
+    for (let i = 0; i < 9; i++) { k += rnd(0.04, 0.1); this.noiseBurst(t + k, 0.035, 0.22 * v, { f: rnd(2200, 3600), q: 8, wet: 0.35, pan: 0.3 }); this.tone('triangle', rnd(500, 800), 300, t + k, 0.04, 0.08 * v, 0.3, 0.3); } }
+  rub(dur, v = 1) { const t = this.t; if (!this.ok) return; const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 1700; f.Q.value = 0.8; g.gain.value = 0.0;
+    l.frequency.value = 6.5; lg.gain.value = 0.05 * v; l.connect(lg); lg.connect(g.gain);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05 * v, t + 0.2); g.gain.setValueAtTime(0.05 * v, t + dur - 0.3); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); this._route(g, 0.1); s.start(t); s.stop(t + dur + 0.1); l.start(t); l.stop(t + dur + 0.1); }
+  relief(v = 1) { const t = this.t; [220, 329.6, 440, 554.4].forEach((f, i) => this.tone('sine', f, f, t + i * 0.12, 3.2, 0.05 * v, 0.7, 0, 0.5)); }
+  click() { const t = this.t; this.tone('square', 1800, 900, t, 0.03, 0.05, 0.05); }
+  duck(sec) { if (!this.ok) return; const t = this.t, g = this.master.gain; g.cancelScheduledValues(t); g.setTargetAtTime(this.masterBase * 0.04, t, 0.15); g.setTargetAtTime(this.masterBase, t + sec, 0.6); }
+  dispose() { try { if (this.ok) this.ctx.close(); } catch (e) {} }
+}
+
+/* ============================ collision world (fast, grid accelerated raycasts) ============================ */
+class CollisionWorld {
+  constructor(roots, cs = 1.5) {
+    const tris = []; const bb = new THREE.Box3(); const a = new V3(), b = new V3(), c = new V3();
+    for (const root of roots) {
+      root.updateMatrixWorld(true);
+      root.traverse(o => {
+        if (!o.isMesh || !o.geometry || o.userData.noCollide || o.isSkinnedMesh) return;
+        const pos = o.geometry.attributes.position; if (!pos) return;
+        const idx = o.geometry.index, n = idx ? idx.count : pos.count, m = o.matrixWorld;
+        for (let i = 0; i + 2 < n; i += 3) {
+          const i0 = idx ? idx.getX(i) : i, i1 = idx ? idx.getX(i + 1) : i + 1, i2 = idx ? idx.getX(i + 2) : i + 2;
+          a.fromBufferAttribute(pos, i0).applyMatrix4(m); b.fromBufferAttribute(pos, i1).applyMatrix4(m); c.fromBufferAttribute(pos, i2).applyMatrix4(m);
+          tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); bb.expandByPoint(a); bb.expandByPoint(b); bb.expandByPoint(c);
+        }
+      });
+    }
+    this.tris = Float32Array.from(tris); this.count = this.tris.length / 9; this.cs = cs;
+    if (!this.count) { bb.set(new V3(-1, 0, -1), new V3(1, 1, 1)); }
+    this.bb = bb; this.minY = bb.min.y; this.maxY = bb.max.y;
+    this.nx = Math.max(1, Math.ceil((bb.max.x - bb.min.x) / cs) + 1); this.nz = Math.max(1, Math.ceil((bb.max.z - bb.min.z) / cs) + 1);
+    const lists = new Array(this.nx * this.nz), T = this.tris;
+    for (let k = 0; k < this.count; k++) {
+      const o = k * 9; const x0 = Math.min(T[o], T[o + 3], T[o + 6]), x1 = Math.max(T[o], T[o + 3], T[o + 6]), z0 = Math.min(T[o + 2], T[o + 5], T[o + 8]), z1 = Math.max(T[o + 2], T[o + 5], T[o + 8]);
+      const ix0 = Math.floor((x0 - bb.min.x) / cs), ix1 = Math.floor((x1 - bb.min.x) / cs), iz0 = Math.floor((z0 - bb.min.z) / cs), iz1 = Math.floor((z1 - bb.min.z) / cs);
+      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) { const ci = ix * this.nz + iz; (lists[ci] || (lists[ci] = [])).push(k); }
+    }
+    this.cells = lists.map(l => (l ? Int32Array.from(l) : null)); this.seen = new Int32Array(this.nx * this.nz); this.stamp = 0;
+    this.hit = { t: 0, nx: 0, ny: 1, nz: 0, back: false };
+  }
+  _ci(x, z) { const ix = Math.floor((x - this.bb.min.x) / this.cs), iz = Math.floor((z - this.bb.min.z) / this.cs); if (ix < 0 || iz < 0 || ix >= this.nx || iz >= this.nz) return -1; return ix * this.nz + iz; }
+  cast(ox, oy, oz, dx, dy, dz, maxT) {
+    const T = this.tris, ex = ox + dx * maxT, ez = oz + dz * maxT, len = Math.hypot(ex - ox, ez - oz);
+    const steps = Math.max(1, Math.ceil(len / (this.cs * 0.5))); let best = Infinity, bk = -1; this.stamp++;
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps, ci = this._ci(ox + (ex - ox) * f, oz + (ez - oz) * f);
+      if (ci < 0 || this.seen[ci] === this.stamp) continue; this.seen[ci] = this.stamp;
+      const list = this.cells[ci]; if (!list) continue;
+      for (let q = 0; q < list.length; q++) {
+        const k = list[q], o = k * 9, ax = T[o], ay = T[o + 1], az = T[o + 2];
+        const e1x = T[o + 3] - ax, e1y = T[o + 4] - ay, e1z = T[o + 5] - az, e2x = T[o + 6] - ax, e2y = T[o + 7] - ay, e2z = T[o + 8] - az;
+        const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+        if (det > -1e-10 && det < 1e-10) continue; const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * inv;
+        if (u < 0 || u > 1) continue; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * inv;
+        if (v < 0 || u + v > 1) continue; const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (t > 1e-4 && t < best && t <= maxT) { best = t; bk = k; }
+      }
+    }
+    if (bk < 0) return null; const o = bk * 9, e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2], e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
+    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const back = nx * dx + ny * dy + nz * dz > 0; const h = this.hit; h.t = best; h.back = back; const s = back ? -1 : 1; h.nx = nx * s; h.ny = ny * s; h.nz = nz * s; return h;
+  }
+  surfacesAt(x, z, top, bottom) {   // all horizontal-ish hits from top to bottom: [{y, back}]
+    const out = []; let y = top;
+    for (let i = 0; i < 30; i++) { const h = this.cast(x, y, z, 0, -1, 0, y - bottom); if (!h) break; const hy = y - h.t; out.push({ y: hy, back: h.back }); y = hy - 0.01; }
+    return out;
+  }
+}
+
+/* ============================ small DOM / utility factories ============================ */
+function makeSprite() { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); }
+function makeGrain() { const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'), im = g.createImageData(160, 160); for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); return c.toDataURL(); }
+function toLambert(root, o = {}) {
+  root.traverse(m => {
+    if (!m.isMesh) return; m.frustumCulled = m.isSkinnedMesh ? false : m.frustumCulled;
+    const conv = old => { const n = new THREE.MeshLambertMaterial({ color: old.color ? old.color.clone() : 0xffffff, map: old.map || null, alphaMap: old.alphaMap || null, emissive: old.emissive ? old.emissive.clone() : 0x000000, emissiveMap: old.emissiveMap || null, transparent: old.transparent, opacity: old.opacity, alphaTest: old.alphaTest || 0, side: o.double ? THREE.DoubleSide : old.side, vertexColors: !!old.vertexColors, depthWrite: old.depthWrite });
+      if (o.tint) n.color.multiplyScalar(o.tint); if (o.clip) n.clippingPlanes = o.clip; if (old.dispose) old.dispose(); return n; };
+    m.material = Array.isArray(m.material) ? m.material.map(conv) : conv(m.material);
+  });
+}
+function shrinkTextures(root, max) {
+  const seen = new Set();
+  root.traverse(o => { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(mt => {
+    for (const k of ['map', 'emissiveMap', 'alphaMap']) { const t = mt[k]; if (!t || seen.has(t)) continue; seen.add(t); const im = t.image;
+      if (!im || !im.width || (im.width <= max && im.height <= max)) continue;
+      try { const sc = max / Math.max(im.width, im.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; } catch (e) { warn('texture shrink failed', e); } } }); });
+}
+const RAD = (d) => d * D2R;
+const AX = { X: new V3(1, 0, 0), Y: new V3(0, 1, 0), Z: new V3(0, 0, 1) };
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v1 = new V3();
+
+/* ============================ actors (partner characters) ============================ */
+// Boy: skinned rig, bones rotated with WORLD-axis helper (axis given in the actor's frame: +X = character left, +Y up, +Z forward)
+class BoyActor {
+  constructor(gltf, conf) {
+    this.kind = 'boy'; this.root = new THREE.Group(); this.mode = 'tied'; this.fa = 0;
+    this.sit = 1; this.tied = 1; this.front = 0; this.rub = 0; this.bow = 1; this.kickV = 0; this.walk = 0; this.walkPh = 0; this.crouch = 0; this.lean = 0; this.T = 0;
+    const model = this.model = gltf.scene; this.root.add(model); this.B = {}; this.rest = [];
+    model.traverse(o => { if (o.isBone) { const k = o.name.replace(/_\d+$/, ''); this.B[k] = o; this.rest.push([o, o.position.clone(), o.quaternion.clone()]); } });
+    const need = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftHand', 'RightHand'];
+    this.valid = need.every(k => this.B[k]); if (!this.valid) warn('boy rig: missing bones', need.filter(k => !this.B[k]));
+    toLambert(model, { tint: 1 }); shrinkTextures(model, CONFIG.MAX_TEXTURE_SIZE);
+    model.rotation.y = CONFIG.BOY_YAW_FIX; this.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(model), h = Math.max(0.1, box.max.y - box.min.y), s = CONFIG.BOY_HEIGHT / h;
+    model.scale.setScalar(s); model.position.y = -box.min.y * s; this.H = CONFIG.BOY_HEIGHT; this.s = s;
+    this.restHipsY = this.valid ? this.B.Hips.position.y : 1;
+    this.rings = [];
+    if (this.valid) {   // rope around both wrists
+      const mat = new THREE.MeshLambertMaterial({ color: 0x6b5232 });
+      for (const k of ['LeftHand', 'RightHand']) for (const off of [0, 0.014]) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.009, 6, 12), mat); m.rotation.x = Math.PI / 2; m.position.y = off; this.B[k].add(m); this.rings.push(m); }
+    }
+    this.apply();
+  }
+  kick() { this.kickV = 1; }
+  startFree() { if (this.mode !== 'tied') return; this.mode = 'freeing'; this.fa = 0; }
+  setFlat(on) {}
+  rot(name, axis, deg) {
+    const b = this.B[name]; if (!b || !deg) return; b.parent.updateWorldMatrix(true, false);
+    b.parent.getWorldQuaternion(_q1).invert();                    // world -> parent space
+    _v1.copy(axis).applyQuaternion(this.rq).applyQuaternion(_q1).normalize();   // actor-frame axis -> world -> parent-local
+    _q2.setFromAxisAngle(_v1, deg * D2R); b.quaternion.premultiply(_q2);
+  }
+  update(dt) {
+    this.T += dt; this.kickV = Math.max(0, this.kickV - dt * 4.2);
+    if (this.mode === 'freeing') {
+      const t = this.fa += dt;
+      this.tied = 1 - smooth(0, 0.35, t); this.front = smooth(0.15, 1.2, t) * (1 - smooth(3.2, 3.9, t));
+      this.rub = smooth(1.2, 1.6, t) * (1 - smooth(3.0, 3.3, t)); this.sit = 1 - ease(clamp((t - 3.3) / 1.7, 0, 1));
+      this.bow = Math.max(0, this.bow - dt * 1.5);
+      if (t > 0.3) this.rings.forEach(r => (r.visible = false));
+      if (t > 5.0) { this.mode = 'stand'; this.sit = 0; this.front = 0; this.rub = 0; this.tied = 0; }
+    }
+    this.lean = Math.sin(Math.PI * this.sit);
+    this.apply();
+  }
+  apply() {
+    if (!this.valid) return; const P = CONFIG.POSE, B = this.B, T = this.T;
+    for (const [b, p, q] of this.rest) { b.position.copy(p); b.quaternion.copy(q); }
+    const sit = this.sit, cr = this.crouch * (1 - sit), k = this.kickV, rest = this.restHipsY;
+    const bob = Math.abs(Math.sin(this.walkPh)) * 0.012 * this.walk;
+    B.Hips.position.y = lerp(lerp(rest, P.CROUCH_HIPS_Y, cr), P.SIT_HIPS_Y, sit) + bob;
+    this.root.updateMatrixWorld(true); if (!this.rq) this.rq = new THREE.Quaternion(); this.root.getWorldQuaternion(this.rq);
+    const X = AX.X, Y = AX.Y, Z = AX.Z, bow = this.bow, sw = Math.sin(T * 42) * k;
+    this.rot('Spine', X, P.SPINE_SIT * sit + this.lean * 22 + cr * 18 + bow * 5); this.rot('Spine', Y, sw * 9);
+    this.rot('Spine2', X, bow * 4); this.rot('Neck', X, bow * P.NECK_BOW + cr * 8); this.rot('Head', X, bow * P.HEAD_BOW);
+    this.rot('Head', Y, Math.sin(T * 0.9) * 3 * bow);
+    for (const [S, sg] of [['Left', 1], ['Right', -1]]) {
+      const ph = this.walkPh + (sg > 0 ? 0 : Math.PI), sn = Math.sin(ph) * this.walk;
+      this.rot(S + 'Arm', Z, sg * -P.ARM_ADUCT);
+      this.rot(S + 'Arm', X, this.tied * P.TIED_ARM_X + this.front * P.FRONT_ARM_X + sn * 22 + sw * 8 * sg);
+      const rubs = Math.sin(T * 13 + (sg > 0 ? 0 : 2)) * this.rub;
+      this.rot(S + 'ForeArm', Z, sg * (this.tied * P.TIED_FORE_Z + this.front * P.FRONT_FORE_Z) + rubs * 7 * sg);
+      this.rot(S + 'ForeArm', X, this.tied * P.TIED_FORE_X + this.front * P.FRONT_FORE_X + rubs * 9 + Math.max(0, -sn) * 14 * (1 - this.front));
+      const thigh = P.THIGH * sit + P.CROUCH_THIGH * cr - sn * 28, knee = P.KNEE * sit + P.CROUCH_KNEE * cr + Math.max(0, Math.sin(ph + 1.3)) * 32 * this.walk;
+      this.rot(S + 'UpLeg', X, thigh); this.rot(S + 'UpLeg', Y, sg * -P.LEG_SPLAY * sit);
+      this.rot(S + 'Leg', X, knee); this.rot(S + 'Foot', X, -(thigh + knee));   // keeps the foot flat on the floor for any leg pose
+    }
+  }
+  place(x, y, z, yaw) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; }
+  headPos(out) { out.copy(this.root.position); out.y += this.H * (0.5 + 0.5 * (1 - this.sit)) + 0.15; return out; }
+  setFloorClip() {}
+}
+// Girl (static mesh) / placeholder capsule: whole-body lowering, tilt, floor clipping plane
+class StaticActor {
+  constructor(gltf, kind, H, clip) {
+    this.kind = kind; this.root = new THREE.Group(); this.pivot = new THREE.Group(); this.root.add(this.pivot); this.H = H; this.clip = clip;
+    this.mode = 'tied'; this.fa = 0; this.sit = 1; this.tied = 1; this.bow = 1; this.kickV = 0; this.walk = 0; this.walkPh = 0; this.crouch = 0; this.lean = 0; this.T = 0; this.rub = 0; this.front = 0;
+    this.rings = [];
+    if (gltf) {
+      const model = gltf.scene; this.pivot.add(model); toLambert(model, { clip: [clip], tint: 1 }); shrinkTextures(model, CONFIG.MAX_TEXTURE_SIZE);
+      model.updateMatrixWorld(true); let box = new THREE.Box3().setFromObject(model), sz = box.getSize(new V3());
+      if (sz.z > sz.y * 1.5) { model.rotation.x = -Math.PI / 2; }          // Z-up export -> Y-up
+      model.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model); sz = box.getSize(new V3()); const c = box.getCenter(new V3());
+      const s = H / Math.max(0.01, sz.y); const wrap = new THREE.Group(); this.pivot.remove(model); wrap.add(model); this.pivot.add(wrap);
+      model.position.set(-c.x, -box.min.y, -c.z); wrap.scale.setScalar(s); wrap.rotation.y = CONFIG.GIRL_YAW_FIX; wrap.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+    } else {
+      const mat = new THREE.MeshLambertMaterial({ color: 0x7a8794, clippingPlanes: [clip] });
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, Math.max(0.2, H - 0.44), 4, 10), mat); m.position.y = H / 2; this.pivot.add(m);
+    }
+    const rm = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 6, 14), new THREE.MeshLambertMaterial({ color: 0x6b5232 })); rm.position.set(0, H * 0.5, -0.13); this.pivot.add(rm); this.rings.push(rm);
+    this.apply();
+  }
+  kick() { this.kickV = 1; }
+  startFree() { if (this.mode !== 'tied') return; this.mode = 'freeing'; this.fa = 0; }
+  update(dt) {
+    this.T += dt; this.kickV = Math.max(0, this.kickV - dt * 4.2);
+    if (this.mode === 'freeing') {
+      const t = this.fa += dt; this.rub = smooth(1.2, 1.6, t) * (1 - smooth(3.0, 3.3, t)); this.sit = 1 - ease(clamp((t - 3.3) / 1.7, 0, 1));
+      this.tied = 1 - smooth(0, 0.35, t); this.bow = Math.max(0, this.bow - dt * 1.5); if (t > 0.3) this.rings.forEach(r => (r.visible = false));
+      if (t > 5.0) { this.mode = 'stand'; this.sit = 0; this.rub = 0; this.tied = 0; }
+    }
+    this.lean = Math.sin(Math.PI * this.sit); this.apply();
+  }
+  apply() {
+    const sit = this.sit, T = this.T, k = this.kickV, cr = this.crouch * (1 - sit), p = this.pivot;
+    const wob = Math.sin(T * 40) * k, rub = Math.sin(T * 12) * this.rub;
+    p.position.y = -this.H * CONFIG.GIRL_SIT_LOWER * sit - cr * 0.3 + Math.abs(Math.sin(this.walkPh)) * 0.02 * this.walk;
+    p.rotation.x = CONFIG.GIRL_SIT_TILT * sit + this.lean * 0.3 + this.bow * 0.12 + cr * 0.25 + wob * 0.07 + rub * 0.04;
+    p.rotation.z = wob * 0.09 + Math.sin(this.walkPh) * 0.035 * this.walk + Math.sin(T * 0.8) * 0.012 * this.bow;
+    p.rotation.y = wob * 0.12 * (sit > 0.5 ? 1 : 0);
+    this.clip.constant = (sit > 0.001 && this.clipOn !== false) ? -this.root.position.y + 0.0 : -1e5;
+  }
+  place(x, y, z, yaw) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; }
+  headPos(out) { out.copy(this.root.position); out.y += this.H * (1.0 - CONFIG.GIRL_SIT_LOWER * this.sit) + 0.2; return out; }
+}
+
+/* ============================ the scene ============================ */
+let running = null;
+window.startScene3 = async function startScene3(startTimeMs, opts = {}) {
+  if (running) running.stop('restart');
+  const run = running = {}; let stopped = false;
+  const role = (opts.role || window.PLAYER_ROLE) === 'girl' ? 'girl' : 'boy', partnerKind = role === 'boy' ? 'girl' : 'boy';
+  const names = Object.assign({ boy: CONFIG.NAME_BOY, girl: CONFIG.NAME_GIRL }, window.PLAYER_NAMES || {}, opts.names || {});
+  if (opts.conn) Net.attachPeer(opts.conn);
+  let usingBot = !Net.connected;
+  const callTime = Date.now(); let t0 = typeof startTimeMs === 'number' ? startTimeMs : callTime;
+
+  /* ---------- DOM ---------- */
+  const mount = document.getElementById('s3-mount');
+  const root = document.createElement('div'); root.id = 's3';
+  root.innerHTML = `<div id="s3vig" class="fx"></div><img id="s3grain" class="fx" alt="" src="${makeGrain()}">
+  <div id="s3lidT" class="lid"></div><div id="s3lidB" class="lid"></div><div id="s3sub"></div><div id="s3toast"></div><div id="s3tag"></div>
+  <div id="s3rope"><div class="rb" id="s3rbMe"><div class="rl"><span>YOU</span><b id="s3rpMe">0%</b></div><div class="rt"><i></i></div></div><div class="rb" id="s3rbPa"><div class="rl"><span id="s3rnPa"></span><b id="s3rpPa">0%</b></div><div class="rt"><i></i></div></div></div>
+  <div id="s3look"></div>
+  <div id="s3joy" class="s3btn" style="border:none"><i></i></div>
+  <div id="s3use" class="s3btn hb"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 014 0v6m0-2a2 2 0 014 0v3m0-1a2 2 0 014 0v4a7 7 0 01-7 7h-2a7 7 0 01-6-3l-3-5a2 2 0 013-2l2 2"/></svg><span>USE</span></div>
+  <div id="s3light" class="s3btn hb"><svg viewBox="0 0 24 24"><path d="M7 3h10l-2 6v11a2 2 0 01-2 2h-2a2 2 0 01-2-2V9z"/><path d="M12 12v3"/></svg><span>LIGHT</span></div>
+  <div id="s3crouch" class="s3btn hb"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>CROUCH</span></div>
+  <div id="s3chat" class="s3btn hb"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+  <div id="s3pull" class="s3btn"><svg viewBox="0 0 24 24"><path d="M3 8c3-4 6 4 9 0s6 4 9 0M3 16c3-4 6 4 9 0s6 4 9 0"/></svg><span>PULL</span></div>
+  <div id="s3help" class="s3btn"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 11c0 5.500-7 10-7 10z"/></svg><span>HELP</span></div>
+  <div id="s3dbg"></div>
+  <div id="s3gate">Tap to wake</div>
+  <div id="s3load"><div class="lt">Loading</div><div class="bar"><i></i></div><div class="ls"></div></div>`;
+  mount.appendChild(root);
+  const $ = id => root.querySelector('#' + id);
+  const el = { sub: $('s3sub'), toast: $('s3toast'), tag: $('s3tag'), load: $('s3load'), gate: $('s3gate'), rope: $('s3rope'), pull: $('s3pull'), help: $('s3help'),
+    lidT: $('s3lidT'), lidB: $('s3lidB'), dbg: $('s3dbg'), joy: $('s3joy'), look: $('s3look'), use: $('s3use'), light: $('s3light'), crouch: $('s3crouch'), chat: $('s3chat') };
+  const loadBar = el.load.querySelector('.bar i'), loadTxt = el.load.querySelector('.ls');
+  if (DEBUG) el.dbg.style.display = 'block';
+  $('s3rnPa').textContent = names[partnerKind];
+  function readHud() { let s = 1, a = 0.6; try { const j = JSON.parse(localStorage.getItem('hc_hud') || 'null'); if (j) { if (isFinite(j.scale)) s = clamp(+j.scale, 0.4, 2.5); if (isFinite(j.alpha)) a = clamp(+j.alpha, 0.1, 1); } } catch (e) {} root.style.setProperty('--hs', s); root.style.setProperty('--ha', a); return { s, a }; }
+  readHud(); const onStorage = e => { if (e.key === 'hc_hud') readHud(); }; window.addEventListener('storage', onStorage);
+
+  let subTimer = 0; function sub(text, d = 2.8) { el.sub.textContent = text; el.sub.style.opacity = 1; clearTimeout(subTimer); subTimer = setTimeout(() => (el.sub.style.opacity = 0), d * 1000); }
+  let toastTimer = 0; function toast(text, d = 2) { el.toast.textContent = text; el.toast.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.toast.style.opacity = 0), d * 1000); }
+
+  /* ---------- renderer / scene ---------- */
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.MAX_PIXEL_RATIO));
+  renderer.setSize(window.innerWidth, window.innerHeight); renderer.outputEncoding = THREE.sRGBEncoding; renderer.setClearColor(0x000000);
+  renderer.localClippingEnabled = true;
+  const medium = CONFIG.QUALITY === 'medium'; if (medium) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; }
+  root.insertBefore(renderer.domElement, root.firstChild);
+  const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(CONFIG.FOG_COLOR, CONFIG.FOG_DENSITY); scene.background = new THREE.Color(0x000000);
+  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 80); camera.rotation.order = 'YXZ'; scene.add(camera);
+  const onResize = () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); };
+  window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
+  scene.add(new THREE.HemisphereLight(CONFIG.AMBIENT_SKY, CONFIG.AMBIENT_GROUND, CONFIG.AMBIENT_INTENSITY));
+  const audio = new S3Audio(CONFIG.MASTER_GAIN); run.audio = audio;
+
+  /* ---------- loading ---------- */
+  const prog = { house: 0, boy: 0, girl: 0 }; const W = CONFIG.FILE_WEIGHTS;
+  const setProg = (k, v) => { prog[k] = v; const tot = (partnerKind === 'girl' ? W.girl : W.boy) + W.house, cur = (partnerKind === 'girl' ? prog.girl * W.girl : prog.boy * W.boy) + prog.house * W.house; loadBar.style.width = (100 * cur / tot).toFixed(0) + '%'; };
+  const gl = new GLTFLoader(); try { const dr = new DRACOLoader(); dr.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.140.0/examples/js/libs/draco/gltf/'); gl.setDRACOLoader(dr); gl.setMeshoptDecoder(MeshoptDecoder); } catch (e) { warn('decoders unavailable', e); }
+  const loadGLB = (file, key) => new Promise(res => {
+    const url = CONFIG.MODEL_BASE + file; loadTxt.textContent = file;
+    try { gl.load(url, g => { setProg(key, 1); res(g); }, e => { if (e.lengthComputable && e.total) setProg(key, e.loaded / e.total); else setProg(key, Math.min(0.9, prog[key] + 0.02)); }, err => { warn('model missing/failed:', url, err && err.message ? err.message : err); setProg(key, 1); res(null); }); }
+    catch (err) { warn('model load threw:', url, err); setProg(key, 1); res(null); }
+  });
+  const [houseG, partnerG] = await Promise.all([loadGLB(CONFIG.HOUSE_FILE, 'house'), loadGLB(partnerKind === 'girl' ? CONFIG.GIRL_FILE : CONFIG.BOY_FILE, partnerKind)]);
+  if (stopped) return;
+  if (!houseG) warn('house missing -> procedural placeholder room'); if (!partnerG) warn('partner model missing -> capsule placeholder');
+  loadTxt.textContent = 'building world...'; await new Promise(r => setTimeout(r, 30));
+
+  /* ---------- world: house (scale, recenter, collision) or fallback room ---------- */
+  const houseRoot = new THREE.Group(); scene.add(houseRoot); let world, houseScale = 1;
+  function buildFallbackRoom() {
+    const g = new THREE.Group(); const mat = c => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
+    const box = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); g.add(m); return m; };
+    const L = 5, Wd = 5, Hh = 2.6;
+    box(L, 0.1, Wd, 0, -0.05, 0, 0x2a2724); box(L, 0.1, Wd, 0, Hh + 0.05, 0, 0x1d1c1b);
+    box(L, Hh, 0.1, 0, Hh / 2, -Wd / 2, 0x3a3a3c); box(L, Hh, 0.1, 0, Hh / 2, Wd / 2, 0x3a3a3c); box(0.1, Hh, Wd, -L / 2, Hh / 2, 0, 0x343436); box(0.1, Hh, Wd, L / 2, Hh / 2, 0, 0x343436);
+    box(0.9, 0.9, 0.9, -1.8, 0.45, 1.6, 0x4a3b2a); box(0.7, 1.4, 0.5, 2.0, 0.7, 1.9, 0x31312f); box(1.2, 0.05, 0.5, 1.5, 0.05, -1.8, 0x4a4036);
+    return g;
+  }
+  let houseObj; const _box = new THREE.Box3();
+  if (houseG) {
+    houseObj = houseG.scene; houseRoot.add(houseObj);
+    toLambert(houseObj, { double: CONFIG.HOUSE_DOUBLE_SIDED, tint: CONFIG.HOUSE_TINT }); shrinkTextures(houseObj, CONFIG.MAX_TEXTURE_SIZE * 2);
+    houseObj.updateMatrixWorld(true); _box.setFromObject(houseObj); const size = _box.getSize(new V3());
+    const h0 = Math.max(0.01, size.y); let s0 = CONFIG.HOUSE_FALLBACK_HEIGHT / h0;
+    if (CONFIG.HOUSE_SCALE) houseScale = CONFIG.HOUSE_SCALE;
+    else {   // measure the most common floor-to-ceiling gap and scale it to ROOM_HEIGHT
+      houseRoot.scale.setScalar(s0); houseRoot.updateMatrixWorld(true); const w0 = new CollisionWorld([houseObj], 2); const gaps = [];
+      for (let x = w0.bb.min.x + 0.5; x < w0.bb.max.x; x += 1.0) for (let z = w0.bb.min.z + 0.5; z < w0.bb.max.z; z += 1.0) {
+        const sf = w0.surfacesAt(x, z, w0.bb.max.y + 0.5, w0.bb.min.y - 0.5);
+        for (let i = 1; i < sf.length; i++) if (sf[i - 1].back && !sf[i].back) { const g = sf[i - 1].y - sf[i].y; if (g > 1.3 && g < 6) gaps.push(g); } }
+      let r = 1;
+      if (gaps.length >= 15) { const bins = new Map(); gaps.forEach(g => { const k = Math.round(Math.log(g) / 0.04); bins.set(k, (bins.get(k) || 0) + 1); }); let bk = 0, bc = -1; bins.forEach((c, k) => { const cc = c + (bins.get(k - 1) || 0) + (bins.get(k + 1) || 0); if (cc > bc) { bc = cc; bk = k; } });
+        const sel = gaps.filter(g => Math.abs(Math.round(Math.log(g) / 0.04) - bk) <= 1).sort((a, b) => a - b), med = sel[Math.floor(sel.length / 2)]; r = clamp(CONFIG.ROOM_HEIGHT / med, 0.4, 2.5); log('room gaps measured:', gaps.length, 'median', med.toFixed(2), 'm @provisional scale'); }
+      else warn('could not measure ceilings; using whole-house height fallback');
+      houseScale = s0 * r;
+    }
+    houseRoot.scale.setScalar(houseScale); houseRoot.position.set(0, 0, 0); houseRoot.updateMatrixWorld(true); _box.setFromObject(houseObj);
+    if (CONFIG.HOUSE_RECENTER) { const c = _box.getCenter(new V3()); houseRoot.position.set(-c.x, -_box.min.y, -c.z); houseRoot.updateMatrixWorld(true); }
+    log('house scale', houseScale.toFixed(4), 'size(m)', _box.getSize(new V3()).toArray().map(v => v.toFixed(1)).join(' x '));
+    if (medium) houseObj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  } else { houseObj = buildFallbackRoom(); houseRoot.add(houseObj); houseRoot.updateMatrixWorld(true); }
+  world = new CollisionWorld([houseObj], 1.5); log('collision triangles:', world.count);
+
+  /* ---------- spawn selection ---------- */
+  const fwdOf = y => new V3(-Math.sin(y), 0, -Math.cos(y)), rightOf = y => new V3(Math.cos(y), 0, -Math.sin(y));
+  function autoSpawn() {
+    const bb = world.bb; let best = null;
+    for (let x = bb.min.x + 0.7; x < bb.max.x; x += 0.8) for (let z = bb.min.z + 0.7; z < bb.max.z; z += 0.8) {
+      const sf = world.surfacesAt(x, z, bb.max.y + 0.5, bb.min.y - 0.5);
+      for (let i = 1; i < sf.length; i++) {
+        if (!(sf[i - 1].back && !sf[i].back)) continue; const gap = sf[i - 1].y - sf[i].y; if (gap < 2.0 || gap > 3.8) continue; const fy = sf[i].y, py = fy + 1.0;
+        const up = world.cast(x, fy + 0.05, z, 0, 1, 0, 4.5); if (!up || up.back) continue;
+        let sum = 0, mn = 99, ok = true, bestA = 0, bestD = -1;
+        for (let a = 0; a < 16; a++) { const ang = a * Math.PI / 8, dx = -Math.sin(ang), dz = -Math.cos(ang), h = world.cast(x, py, z, dx, 0, dz, 6); if (h && h.back) { ok = false; break; } const d = h ? h.t : 6; sum += d; mn = Math.min(mn, d); if (d > bestD && d < 5.5) { bestD = d; bestA = ang; } }
+        if (!ok || mn < 1.3) continue; const avg = sum / 16;
+        const pr = rightOf(bestA), pf = fwdOf(bestA), px = x + pr.x * CONFIG.PARTNER_RIGHT + pf.x * CONFIG.PARTNER_FORWARD, pz = z + pr.z * CONFIG.PARTNER_RIGHT + pf.z * CONFIG.PARTNER_FORWARD;
+        const hd = Math.hypot(px - x, pz - z), hh = world.cast(x, py, z, (px - x) / hd, 0, (pz - z) / hd, hd + 0.4); if (hh) continue;
+        const pg = world.cast(px, fy + 0.8, pz, 0, -1, 0, 1.2); if (!pg || Math.abs(fy + 0.8 - pg.t - fy) > 0.12) continue;
+        const score = Math.abs(avg - 2.6) + (mn < 1.6 ? 0.4 : 0) + Math.abs(bestD - 3) * 0.3;
+        if (!best || score < best.score) best = { score, x, y: fy, z, yaw: bestA };
+      }
+    }
+    return best;
+  }
+  const spawn = new V3(); let spawnYaw = 0;
+  if (CONFIG.SPAWN_POS) { spawn.set(CONFIG.SPAWN_POS[0], CONFIG.SPAWN_POS[1] || 0, CONFIG.SPAWN_POS[2]); }
+  else { const s = autoSpawn(); if (s) { spawn.set(s.x, s.y, s.z); spawnYaw = s.yaw; log(`auto spawn found: SPAWN_POS: [${s.x.toFixed(2)}, ${s.y.toFixed(2)}, ${s.z.toFixed(2)}], SPAWN_YAW: ${s.yaw.toFixed(2)}  (copy into CONFIG)`); } else { const c = world.bb.getCenter(new V3()); spawn.set(c.x, c.y, c.z); warn('no good spawn room found, using centre of the model - set CONFIG.SPAWN_POS'); } }
+  if (typeof CONFIG.SPAWN_YAW === 'number') spawnYaw = CONFIG.SPAWN_YAW;
+  { const h = world.cast(spawn.x, spawn.y + 2.2, spawn.z, 0, -1, 0, 6); if (h) spawn.y = spawn.y + 2.2 - h.t; else warn('no floor under SPAWN_POS (downward ray missed): the characters will float. Check SPAWN_POS.'); }
+  const floorY = spawn.y; const fwd = fwdOf(spawnYaw), right = rightOf(spawnYaw);
+  const partnerPos = spawn.clone().addScaledVector(right, CONFIG.PARTNER_RIGHT).addScaledVector(fwd, CONFIG.PARTNER_FORWARD);
+  { const h = world.cast(partnerPos.x, floorY + 0.8, partnerPos.z, 0, -1, 0, 1.5); partnerPos.y = h ? floorY + 0.8 - h.t : floorY; }
+  const partnerYaw = spawnYaw + Math.PI + CONFIG.PARTNER_TURN;
+
+  /* ---------- lights, bulb, dust, door ---------- */
+  const mid = spawn.clone().add(partnerPos).multiplyScalar(0.5); let ceilY = floorY + 2.6; { const h = world.cast(mid.x, floorY + 0.3, mid.z, 0, 1, 0, 5); if (h) ceilY = floorY + 0.3 + h.t; else warn('no ceiling above the spawn point'); }
+  const bulbPos = new V3(mid.x, ceilY - 0.3, mid.z);
+  const bulbLight = new THREE.PointLight(CONFIG.BULB_COLOR, CONFIG.BULB_INTENSITY, CONFIG.BULB_DISTANCE, 2); bulbLight.position.copy(bulbPos); scene.add(bulbLight);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), bulbMat); bulb.position.copy(bulbPos); scene.add(bulb);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, ceilY - bulbPos.y, 4), new THREE.MeshBasicMaterial({ color: 0x050505 })); cable.position.set(bulbPos.x, (ceilY + bulbPos.y) / 2, bulbPos.z); scene.add(cable);
+  const dustGeo = new THREE.BufferGeometry(), dN = CONFIG.DUST_COUNT, dArr = new Float32Array(dN * 3), dSeed = new Float32Array(dN * 3);
+  for (let i = 0; i < dN; i++) { dSeed[i * 3] = rnd(-3.5, 3.5); dSeed[i * 3 + 1] = rnd(0, 3); dSeed[i * 3 + 2] = rnd(-3.5, 3.5); }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dArr, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.04, map: makeSprite(), color: 0xa9bccd, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; scene.add(dust);
+  const flash = new THREE.SpotLight(0xdfe9ff, 0, CONFIG.FLASHLIGHT_DISTANCE, 0.42, 0.6, 1.5); flash.position.set(0.05, -0.05, 0); camera.add(flash); flash.target.position.set(0, 0, -3); camera.add(flash.target);
+  if (medium) { flash.castShadow = true; flash.shadow.mapSize.set(1024, 1024); flash.shadow.camera.near = 0.15; flash.shadow.camera.far = 14; flash.shadow.bias = -0.0008; }
+
+  const door = { g: null, handle: null, gapMat: null, shadows: [], light: null, rattle: 0, shadowK: 0, gap: 0 };
+  if (CONFIG.DOOR_PROP) {
+    const ang = spawnYaw + CONFIG.DOOR_YAW_OFFSET, dir = fwdOf(ang), h = world.cast(spawn.x, floorY + 1.1, spawn.z, dir.x, 0, dir.z, 10);
+    if (h) {
+      const g = door.g = new THREE.Group(), p = new V3(spawn.x, floorY, spawn.z).addScaledVector(dir, h.t - 0.025); g.position.copy(p); g.rotation.y = Math.atan2(-dir.x, -dir.z); scene.add(g);
+      const wood = new THREE.MeshLambertMaterial({ color: 0x241a12 }), dark = new THREE.MeshLambertMaterial({ color: 0x0c0907 });
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(1.08, 2.12, 0.04), dark); fr.position.set(0, 1.06, -0.012); g.add(fr);
+      const dm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.04, 0.05), wood); dm.position.set(0, 1.04, 0.01); g.add(dm);
+      const hg = door.handle = new THREE.Group(); hg.position.set(0.36, 1.0, 0.05); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshLambertMaterial({ color: 0x8a8068 })); knob.position.set(-0.03, 0, 0.03);
+      const lev = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), new THREE.MeshLambertMaterial({ color: 0x8a8068 })); lev.rotation.z = Math.PI / 2; lev.position.set(-0.05, 0, 0.02); hg.add(knob, lev); g.add(hg);
+      door.gapMat = new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0, depthWrite: false }); const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.022), door.gapMat); strip.position.set(0, 0.012, 0.037); g.add(strip);
+      for (let i = 0; i < 2; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.004), new THREE.MeshBasicMaterial({ color: 0x000000 })); s.position.set(0, 0.012, 0.04); s.visible = false; g.add(s); door.shadows.push(s); }
+      door.light = new THREE.PointLight(0xffd9a0, 0, 2.6, 2); door.light.position.set(0, 0.12, 0.3); g.add(door.light);
+    } else warn('door prop: no wall found in front of the player (DOOR_YAW_OFFSET / SPAWN_YAW)');
+  }
+
+  /* ---------- partner actor ---------- */
+  const clipPlane = new THREE.Plane(new V3(0, 1, 0), -floorY);
+  let partner = partnerKind === 'boy' && partnerG ? new BoyActor(partnerG) : null;
+  if (partner && !partner.valid) { warn('boy rig not usable -> capsule placeholder'); partner = null; }
+  if (!partner) partner = new StaticActor(partnerKind === 'girl' ? partnerG : null, partnerKind, partnerKind === 'girl' ? CONFIG.GIRL_HEIGHT : CONFIG.BOY_HEIGHT, clipPlane);
+  partner.place(partnerPos.x, partnerPos.y, partnerPos.z, partnerYaw); scene.add(partner.root);
+  if (partner.kind === 'girl' || !partner.valid) { clipPlane.constant = -partnerPos.y; }
+  const partnerHead = new V3();
+  // first-person hands (own wrists, shown when the player frees themselves)
+  const hands = new THREE.Group(); hands.visible = false; camera.add(hands);
+  { const skin = new THREE.MeshLambertMaterial({ color: 0xb98a72, emissive: 0x1a100c }), rope = new THREE.MeshLambertMaterial({ color: 0x6b5232 });
+    for (const sg of [-1, 1]) { const arm = new THREE.Group(); const fa = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.3, 3, 8), skin); fa.rotation.x = Math.PI / 2; fa.position.z = -0.15; arm.add(fa);
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), skin); fist.position.z = -0.33; arm.add(fist); const r = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.008, 5, 10), rope); r.position.z = -0.28; arm.add(r); arm.position.set(sg * 0.1, -0.3, -0.25); hands.add(arm); hands.userData['a' + sg] = arm; } }
+
+  /* ---------- game state ---------- */
+  const S = { phase: 'wake', t0, ropeStart: t0 + CONFIG.WAKE_DURATION * 1000,
+    me: { p: 0, free: false, lastTap: -9, freeT: -1, stood: false }, pa: { p: 0, free: false, lastTap: -9, freeAt: -1 },
+    yaw: spawnYaw - CONFIG.CAM_YAW_TO_PARTNER, pitch: -0.12, lookYaw0: spawnYaw - CONFIG.CAM_YAW_TO_PARTNER,
+    shake: 0, tension: 0, fx: { sway: 1 }, lastRx: Date.now(), hintsShown: new Set(), controlsOn: false,
+    pressure: { active: false, t01: 0, stepT: 1, rattleT: 6, leaving: false, done: false, leaveSteps: 0, leaveT: 0, pan: 1 },
+    beatT: -1, flicker: { dip: 0, next: 2, seq: [] }, nextDrip: 3, nextCreak: 6, hb: 0, br: 1.5, brIn: true, roam: { fy: floorY, vy: 0, crouch: 0, flash: false, pos: new V3(spawn.x, floorY, spawn.z), moveAmt: 0, ph: 0, lastSend: 0, ready: false },
+    bot: { until: 0, bursting: false, acc: 0, helpAcc: 0, startAt: rndr(CONFIG.BOT_START_DELAY), helpIdleAt: 0, p: 0 }, remote: { x: 0, y: 0, z: 0, yaw: 0, state: 'idle', have: false }, lastRope: 0, ropeDirty: false, lastBeat: 0 };
+  run.state = S;
+  const nowS = () => (Date.now() - S.t0) / 1000;
+
+  /* ---------- input ---------- */
+  const keys = {}; const onKD = e => { keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (S.phase === 'rope') (S.me.free ? tapHelp() : tapRope()); } if (e.code === 'KeyF' && S.roam.ready) toggleFlash(); if (e.code === 'KeyC' && S.roam.ready) toggleCrouch(); if (e.code === 'KeyE') useBtn(); audio.resume(); };
+  const onKU = e => { keys[e.code] = false; }; window.addEventListener('keydown', onKD); window.addEventListener('keyup', onKU);
+  const joy = { x: 0, y: 0, id: -1 }; const joyI = el.joy.querySelector('i');
+  const joyMove = e => { const r = el.joy.getBoundingClientRect(), s = parseFloat(getComputedStyle(root).getPropertyValue('--hs')) || 1, R = 55 * s; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } joy.x = dx / R; joy.y = dy / R; joyI.style.transform = `translate(${dx / s}px,${dy / s}px)`; };
+  el.joy.addEventListener('pointerdown', e => { if (!S.controlsOn) return; joy.id = e.pointerId; el.joy.setPointerCapture(e.pointerId); joyMove(e); audio.resume(); });
+  el.joy.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
+  const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = -1; joy.x = joy.y = 0; joyI.style.transform = ''; } }; el.joy.addEventListener('pointerup', joyEnd); el.joy.addEventListener('pointercancel', joyEnd);
+  const look = { id: -1, x: 0, y: 0 };
+  el.look.addEventListener('pointerdown', e => { if (look.id >= 0) return; look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY; el.look.setPointerCapture(e.pointerId); audio.resume(); });
+  el.look.addEventListener('pointermove', e => { if (e.pointerId !== look.id) return; const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY; if (!lookAllowed()) return; S.yaw -= dx * CONFIG.LOOK_SENS; S.pitch += (CONFIG.INVERT_Y ? 1 : -1) * dy * CONFIG.LOOK_SENS; });
+  const lookEnd = e => { if (e.pointerId === look.id) look.id = -1; }; el.look.addEventListener('pointerup', lookEnd); el.look.addEventListener('pointercancel', lookEnd);
+  const lookAllowed = () => S.phase === 'rope' || S.phase === 'beat' || S.phase === 'intro' || S.phase === 'roam';
+  function press(elm, fn) { elm.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); elm.classList.add('act'); audio.resume(); fn(e); }); const up = () => elm.classList.remove('act'); elm.addEventListener('pointerup', up); elm.addEventListener('pointercancel', up); elm.addEventListener('pointerleave', up); }
+  press(el.pull, () => tapRope()); press(el.help, () => tapHelp());
+  const useBtn = () => { if (!S.roam.ready) return; audio.click(); toast('Nothing to use here'); try { window.dispatchEvent(new CustomEvent('scene3:use')); } catch (e) {} };
+  const toggleFlash = () => { S.roam.flash = !S.roam.flash; flash.intensity = S.roam.flash ? CONFIG.FLASHLIGHT_INTENSITY : 0; audio.click(); el.light.style.background = S.roam.flash ? 'rgba(220,235,255,.55)' : ''; };
+  const toggleCrouch = () => { S.roam.crouchT = S.roam.crouchT ? 0 : 1; el.crouch.style.background = S.roam.crouchT ? 'rgba(160,180,210,.5)' : ''; };
+  let mic = false; press(el.use, useBtn); press(el.light, () => toggleFlash()); press(el.crouch, () => toggleCrouch()); press(el.chat, () => { mic = !mic; el.chat.style.background = mic ? 'rgba(120,200,140,.55)' : ''; try { window.dispatchEvent(new CustomEvent('scene3:chat', { detail: { mic } })); if (window.onScene3Chat) window.onScene3Chat(mic); } catch (e) {} });
+  S.roam.crouchT = 0;
+  const unlock = () => audio.resume(); window.addEventListener('pointerdown', unlock, { passive: true });
+
+  /* ---------- rope game ---------- */
+  function netRope(force) { const t = performance.now(); if (!force && t - S.lastRope < 100) { S.ropeDirty = true; return; } S.lastRope = t; S.ropeDirty = false; Net.send({ t: 'rope', p: Math.round(S.me.p * 10) / 10 }); }
+  function tapRope() {
+    if (S.phase !== 'rope' || S.me.free) return; const m = S.me; m.p = Math.min(100, m.p + CONFIG.ROPE_TAP * rnd(0.9, 1.1)); m.lastTap = nowS(); S.shake = Math.min(1.5, S.shake + CONFIG.SHAKE_PER_TAP * 0.6); audio.ropeCreak(); netRope();
+    if (m.p >= 100) freeMe();
+  }
+  function tapHelp() {
+    if (S.phase !== 'rope' || !S.me.free || S.pa.free) return; audio.ropeCreak(); S.shake = Math.min(1.5, S.shake + 0.3);
+    if (usingBot) botReceiveHelp(CONFIG.HELP_BONUS); else { S.pa.p = Math.min(99.5, S.pa.p + CONFIG.HELP_BONUS); Net.send({ t: 'help', amount: CONFIG.HELP_BONUS }); }
+    partner.kick();
+  }
+  function freeMe() {
+    const m = S.me; if (m.free) return; m.free = true; m.p = 100; m.freeT = 0; audio.snap(); audio.relief(0.6); S.shake = 2; netRope(true); Net.send({ t: 'free' }); hands.visible = true; setTimeout(() => audio.rub(2.0, 1), 1400);
+  }
+  function partnerFree(silent) {
+    const p = S.pa; if (p.free) return; p.free = true; p.p = 100; p.freeAt = nowS(); partner.startFree(); if (!silent) { audio.snap(); audio.relief(0.35); setTimeout(() => audio.rub(2.0, 0.55), 1200); }
+    if (S.phase === 'rope' && !S.me.free) toast(CONFIG.TEXT_PARTNER_FREE, 3.2);
+  }
+  function botReceiveHelp(a) { const b = S.bot; S.pa.p = Math.min(100, S.pa.p + a); partner.kick(); if (S.pa.p >= 100) partnerFree(); }
+  function updateBot(dt, t) {
+    if (!usingBot || S.phase !== 'rope') return; const p = S.pa, b = S.bot, ts = nowS();
+    if (!p.free) {
+      if (t < CONFIG.WAKE_DURATION + b.startAt) return;
+      if (ts > b.until) { b.bursting = !b.bursting; b.until = ts + (b.bursting ? rndr(CONFIG.BOT_BURST) : rndr(CONFIG.BOT_PAUSE)); b.rate = rndr(CONFIG.BOT_RATE); }
+      if (b.bursting) { b.acc += dt * b.rate; while (b.acc >= 1) { b.acc -= 1; p.p = Math.min(100, p.p + CONFIG.ROPE_TAP * rnd(0.85, 1.15)); p.lastTap = ts; partner.kick(); if (Math.random() < 0.5) audio.ropeCreak(); } }
+      if (ts - p.lastTap > CONFIG.ROPE_DECAY_DELAY) p.p = Math.max(0, p.p - CONFIG.ROPE_DECAY * dt);
+      if (p.p >= 100) partnerFree();
+    } else if (!S.me.free && ts - p.freeAt > CONFIG.BOT_HELP_DELAY) {   // helps the player after it is free
+      if (ts > b.helpIdleAt) { b.helpBurst = !b.helpBurst; b.helpIdleAt = ts + (b.helpBurst ? rndr(CONFIG.BOT_BURST) : rndr(CONFIG.BOT_PAUSE)); b.rate = rndr(CONFIG.BOT_RATE); }
+      if (b.helpBurst) { b.helpAcc += dt * b.rate; while (b.helpAcc >= 1) { b.helpAcc -= 1; S.me.p = Math.min(100, S.me.p + CONFIG.HELP_BONUS); partner.kick(); S.shake = Math.min(1.5, S.shake + 0.25); toastHelp(); if (S.me.p >= 100) { freeMe(); break; } } }
+    }
+  }
+  let lastHelpToast = 0; function toastHelp() { const n = performance.now(); if (n - lastHelpToast > 3000) { lastHelpToast = n; toast(names[partnerKind] + ' is helping you!', 1.6); } }
+  function handleNet(m) {
+    if (!m || typeof m !== 'object') return; S.lastRx = Date.now();
+    switch (m.t) {
+      case 'rope': { const np = clamp(+m.p || 0, 0, 100); if (np > S.pa.p + 0.5) partner.kick(); S.pa.p = np; if (np >= 100) partnerFree(); break; }
+      case 'help': if (!S.me.free) { S.me.p = Math.min(100, S.me.p + (+m.amount || 0)); S.shake = Math.min(1.5, S.shake + 0.25); toastHelp(); netRope(); if (S.me.p >= 100) freeMe(); } break;
+      case 'free': partnerFree(); break;
+      case 'pos': { const r = S.remote; r.x = +m.x; r.y = +m.y; r.z = +m.z; r.yaw = +m.yaw; r.state = m.state || 'idle'; if (!r.have) { r.have = true; r.sx = r.x; r.sy = r.y; r.sz = r.z; r.syaw = r.yaw; } break; }
+    }
+  }
+  Net._handler = handleNet;
+
+  /* ---------- pressure / monster ---------- */
+  function updatePressure(dt, t) {
+    const P = S.pressure, ts = nowS();
+    if (!P.active && !P.done && S.phase === 'rope' && !(S.me.free && S.pa.free)) P.active = true;
+    if (S.me.free && S.pa.free && P.active) { P.active = false; P.done = true; P.leaving = false; S.tension = 0; door.gap = 0; }
+    if (P.active) {
+      P.t01 = clamp((Date.now() - S.ropeStart) / (CONFIG.FOOTSTEP_TIMER * 1000), 0, 1); const prox = Math.pow(P.t01, 1.3); S.tension = lerp(S.tension, 0.15 + P.t01 * 0.85, 1 - Math.exp(-2 * dt));
+      P.stepT -= dt; if (P.stepT <= 0) { P.stepT = CONFIG.STEP_INTERVAL * (1 - 0.18 * P.t01) * rnd(0.92, 1.1); P.pan = -P.pan; audio.step(0.06 + 0.94 * prox, P.pan * 0.35, prox); door.shadowK = 1; }
+      if (P.t01 > 0.28) { P.rattleT -= dt; if (P.rattleT <= 0) { P.rattleT = lerp(7, 2.5, P.t01) * rnd(0.8, 1.2); door.rattle = 1; audio.rattle(0.25 + P.t01 * 0.75); } }
+      door.gap = lerp(0.1, 0.55, P.t01) * (P.t01 > 0.4 ? 1 : 0.4);
+      if (P.t01 >= 1) { P.active = false; P.done = true; P.leaving = true; P.leaveSteps = 7; P.leaveT = 0.6; sub(CONFIG.TEXT_IT_LEFT, 3.2); }
+    } else if (P.leaving) {
+      P.leaveT -= dt; if (P.leaveT <= 0 && P.leaveSteps > 0) { P.leaveT = 1.25; P.pan = -P.pan; audio.step(Math.pow(P.leaveSteps / 7, 1.6) * 0.9, P.pan * 0.4, P.leaveSteps / 7); P.leaveSteps--; door.shadowK = P.leaveSteps / 7; if (P.leaveSteps === 0) P.leaving = false; }
+      S.tension = lerp(S.tension, 0, 1 - Math.exp(-1.2 * dt)); door.gap = Math.max(0, door.gap - dt * 0.2);
+    } else { S.tension = lerp(S.tension, 0, 1 - Math.exp(-2 * dt)); door.gap = Math.max(0, door.gap - dt * 0.5); }
+    audio.setTension(S.tension);
+    // door visuals
+    if (door.g) {
+      door.rattle = Math.max(0, door.rattle - dt * 1.3); door.handle.rotation.z = Math.sin(ts * 70) * 0.18 * door.rattle * door.rattle + (door.rattle > 0 ? Math.sin(ts * 31) * 0.05 * door.rattle : 0);
+      door.gapMat.opacity = door.gap * (0.8 + 0.2 * Math.sin(ts * 9)); door.light.intensity = door.gap * 0.9;
+      door.shadowK = Math.max(0, door.shadowK - dt * 0.9); const on = door.gap > 0.12 && door.shadowK > 0.05;
+      door.shadows.forEach((s, i) => { s.visible = on; s.position.x = Math.sin(ts * 1.7 + i * 2.4) * 0.3 + (i ? 0.14 : -0.14); });
+    }
+  }
+
+  /* ---------- flicker / dust ---------- */
+  function updateBulb(dt, t) {
+    const F = S.flicker, ts = nowS(), ten = S.tension; let k = 1 + Math.sin(ts * 13) * 0.04 + Math.sin(ts * 31.7) * 0.03;
+    F.next -= dt; if (F.next <= 0) { F.seq = []; const n = 2 + Math.floor(Math.random() * (2 + ten * 4)); for (let i = 0; i < n; i++) F.seq.push(rnd(0.03, 0.12 + ten * 0.08), rnd(0.03, 0.1)); F.dip = 0; F.idx = 0; F.timer = F.seq[0]; F.on = true; F.next = lerp(rnd(2.5, 6), rnd(0.35, 1.4), ten); }
+    if (F.on) { F.timer -= dt; if (F.timer <= 0) { F.idx++; if (F.idx >= F.seq.length) F.on = false; else F.timer = F.seq[F.idx]; } if (F.on) k *= (F.idx % 2 === 0) ? 0.06 : 0.9; }
+    const wakeFade = S.phase === 'wake' ? 0.55 + 0.45 * smooth(0, 6, t) : 1; const I = CONFIG.BULB_INTENSITY * k * wakeFade; bulbLight.intensity = I; bulbMat.color.setRGB(1, 0.85 * Math.min(1, k), 0.62 * Math.min(1, k)).multiplyScalar(0.25 + 0.75 * Math.min(1, I / CONFIG.BULB_INTENSITY));
+    // dust follows the camera region
+    const cx = S.phase === 'roam' ? camera.position.x : mid.x, cz = S.phase === 'roam' ? camera.position.z : mid.z, cy = S.phase === 'roam' ? camera.position.y - 1 : floorY;
+    for (let i = 0; i < dN; i++) { const sx = dSeed[i * 3], sy = dSeed[i * 3 + 1], sz = dSeed[i * 3 + 2], a = ts * 0.06 + i;
+      dArr[i * 3] = cx + sx + Math.sin(a * 1.3) * 0.25; dArr[i * 3 + 1] = cy + ((sy + ts * 0.03 * (1 + (i % 5) * 0.3)) % 3); dArr[i * 3 + 2] = cz + sz + Math.cos(a) * 0.25; }
+    dustGeo.attributes.position.needsUpdate = true;
+  }
+
+  /* ---------- wake up timeline ---------- */
+  const EYE = [[0, 0, 16], [1.3, 0, 16], [2.2, 0.2, 14], [3.1, 0.3, 13], [3.7, 0.02, 13], [4.5, 0.06, 12], [5.5, 0.55, 9], [7.0, 0.78, 6], [8.6, 0.96, 3.6], [10.6, 1, 1.2], [12, 1, 0]];
+  function eyeAt(t) { if (t <= 0) return [0, EYE[0][2]]; for (let i = 1; i < EYE.length; i++) if (t <= EYE[i][0]) { const a = EYE[i - 1], b = EYE[i], u = ease(clamp((t - a[0]) / (b[0] - a[0]), 0, 1)); return [lerp(a[1], b[1], u), lerp(a[2], b[2], u)]; } return [1, 0]; }
+  let blurOn = true; function setEyes(open, blur) { el.lidT.style.transform = `translateY(${(-open * 122).toFixed(1)}%)`; el.lidB.style.transform = `translateY(${(open * 122).toFixed(1)}%)`; const b = blur > 0.25; if (b) { renderer.domElement.style.filter = `blur(${blur.toFixed(1)}px) brightness(${(0.55 + 0.45 * open).toFixed(2)})`; blurOn = true; } else if (blurOn) { renderer.domElement.style.filter = 'none'; blurOn = false; } }
+  const subsDone = new Set();
+  const camPos = new V3(), camRoll = { v: 0 };
+  const seatEye = new V3(spawn.x, floorY + CONFIG.CAMERA_HEIGHT_SIT, spawn.z);
+  function updateWake(t, dt) {
+    const [o, bl] = eyeAt(t); setEyes(o, bl);
+    CONFIG.SUBTITLES_WAKE.forEach((s, i) => { if (t >= s.t && !subsDone.has(i)) { subsDone.add(i); sub(s.text, s.d); } });
+    const lift = ease(clamp((t - 6.1) / 3.8, 0, 1)), sway = 1 - 0.55 * lift;
+    camPos.set(spawn.x, lerp(floorY + CONFIG.CAMERA_HEIGHT_LYING, seatEye.y, lift), spawn.z); camPos.addScaledVector(fwd, lerp(0.15, 0, lift));
+    S.yaw = lerp(spawnYaw + 0.55, S.lookYaw0, lift); S.pitch = lerp(1.05, -0.12, lift) - Math.sin(lift * Math.PI) * 0.12; camRoll.v = lerp(0.28, 0, lift) + Math.sin(t * 0.7) * 0.02 * sway;
+    S.fx.sway = sway; if (t > 8.2) partner.bow = Math.max(0, partner.bow - dt * 0.7);
+    if (t >= CONFIG.WAKE_DURATION) { S.phase = 'rope'; setEyes(1, 0); showRopeUI(true); }
+  }
+  function showRopeUI(on) { el.rope.style.display = on ? 'flex' : 'none'; el.pull.style.display = on ? 'flex' : 'none'; if (!on) el.help.style.display = 'none'; readHud(); }
+
+  /* ---------- rope phase ---------- */
+  const _pv = new V3();
+  function projectTo(elm, world3, dx = 0, dy = 0) { _pv.copy(world3).project(camera); const vis = _pv.z < 1 && _pv.z > -1 && Math.abs(_pv.x) < 1.15 && Math.abs(_pv.y) < 1.15; elm.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth + dx).toFixed(0) + 'px'; elm.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight + dy).toFixed(0) + 'px'; return vis; }
+  function updateRope(dt, t) {
+    const m = S.me, ts = nowS();
+    if (!m.free && ts - m.lastTap > CONFIG.ROPE_DECAY_DELAY) m.p = Math.max(0, m.p - CONFIG.ROPE_DECAY * dt);
+    if (S.ropeDirty) netRope(); else if (performance.now() - S.lastRope > 1000) netRope(true);     // 1 Hz heartbeat
+    // connected partner silent -> bot takes over
+    if (!usingBot && Date.now() - S.lastRx > CONFIG.NET_TIMEOUT_MS && !S.pa.free) { usingBot = true; warn('partner silent, bot takes over'); toast('Partner connection lost - bot takes over', 2.5); S.bot.startAt = nowS() - CONFIG.WAKE_DURATION; }
+    updateBot(dt, t);
+    // UI
+    const rm = $('s3rbMe'), rp = $('s3rbPa'); rm.querySelector('i').style.width = m.p.toFixed(1) + '%'; rp.querySelector('i').style.width = S.pa.p.toFixed(1) + '%';
+    $('s3rpMe').textContent = m.free ? 'FREE' : Math.floor(m.p) + '%'; $('s3rpPa').textContent = S.pa.free ? 'FREE' : Math.floor(S.pa.p) + '%'; rm.classList.toggle('free', m.free); rp.classList.toggle('free', S.pa.free);
+    el.pull.style.display = !m.free ? 'flex' : 'none';
+    const showHelp = m.free && !S.pa.free && m.freeT > 1.2; el.help.style.display = showHelp ? 'flex' : 'none';
+    if (showHelp) { partner.headPos(partnerHead); partnerHead.y -= 0.25; if (projectTo(el.help, partnerHead, -46, -46)) el.help.style.opacity = '.92'; else { el.help.style.left = (window.innerWidth * 0.7) + 'px'; el.help.style.top = (window.innerHeight * 0.45) + 'px'; } }
+    // camera: sit eye -> stand eye after I am free
+    let eyeY = CONFIG.CAMERA_HEIGHT_SIT, pitchAdd = 0;
+    if (m.free) { m.freeT += dt; const f = m.freeT; hands.visible = f < 4.1;
+      const hIn = smooth(0.25, 1.1, f) * (1 - smooth(3.4, 4.1, f)), rub = smooth(1.4, 1.8, f) * (1 - smooth(3.2, 3.5, f));
+      const Lh = hands.userData['a1'], Rh = hands.userData['a-1'];
+      const ry = Math.sin(f * 13) * 0.025 * rub, rz = Math.sin(f * 13 + 1) * 0.04 * rub;
+      Lh.position.set(lerp(0.1, 0.045, hIn), lerp(-0.7, -0.27, hIn) + ry, -0.25 + rz * 0.5); Rh.position.set(lerp(-0.1, -0.045, hIn), lerp(-0.7, -0.29, hIn) - ry, -0.25 - rz * 0.5);
+      Lh.rotation.y = 0.45 * hIn; Rh.rotation.y = -0.45 * hIn; Lh.rotation.x = Rh.rotation.x = 0.25 * hIn;
+      pitchAdd = -0.35 * smooth(0.5, 1.4, f) * (1 - smooth(3.2, 4.2, f)); eyeY = lerp(CONFIG.CAMERA_HEIGHT_SIT, CONFIG.CAMERA_HEIGHT, ease(clamp((f - 3.4) / 1.8, 0, 1)));
+      if (f > 5.3) m.stood = true; }
+    S.eyeY = eyeY; S.pitchAdd = pitchAdd;
+    camPos.set(spawn.x, floorY + eyeY, spawn.z).addScaledVector(fwd, 0);
+    // yaw/pitch look limits relative to sitting direction
+    S.yaw = clamp(S.yaw, S.lookYaw0 - 1.3, S.lookYaw0 + 1.3); S.pitch = clamp(S.pitch, -0.8, 0.55);
+    camRoll.v = Math.sin(t * 0.9) * 0.006;
+    if (m.free && S.pa.free && m.stood && partner.mode === 'stand' && S.beatT < 0) { S.beatT = ts; S.phase = 'beat'; showRopeUI(false); audio.duck(1.5); audio.relief(0.9); }
+  }
+
+  /* ---------- beat / intro (controls fade in) ---------- */
+  const ctrlSeq = [['s3joy', 'Left stick: move'], ['s3look', 'Drag right side: look'], ['s3use', 'USE: interact'], ['s3light', 'LIGHT: flashlight'], ['s3crouch', 'CROUCH: sneak'], ['s3chat', 'Chat / mic']];
+  let introIdx = 0, introNext = 0, introSub = false;
+  function showHint(id, text) { if (S.hintsShown.has(id)) return; S.hintsShown.add(id); const e = $(id), r = e.getBoundingClientRect(), h = document.createElement('div'); h.className = 'hint'; h.textContent = text; root.appendChild(h);
+    const hw = h.offsetWidth; let x = r.left + r.width / 2 - hw / 2, y = r.top - 30; if (id === 's3look') { x = window.innerWidth * 0.72 - hw / 2; y = window.innerHeight * 0.42; } if (id === 's3chat') y = r.bottom + 6;
+    h.style.left = clamp(x, 6, window.innerWidth - hw - 6) + 'px'; h.style.top = clamp(y, 6, window.innerHeight - 30) + 'px'; requestAnimationFrame(() => (h.style.opacity = 1)); setTimeout(() => { h.style.opacity = 0; setTimeout(() => h.remove(), 600); }, 3200); }
+  function revealControl(i) { const [id, txt] = ctrlSeq[i]; const e = $(id); if (id !== 's3look') { e.style.opacity = 'var(--ha)'; e.style.pointerEvents = 'auto'; } showHint(id, txt); }
+  function updateBeat(dt, t) {
+    const b = nowS() - S.beatT; camPos.set(spawn.x, floorY + CONFIG.CAMERA_HEIGHT, spawn.z); camRoll.v = 0; S.yaw = clamp(S.yaw, S.lookYaw0 - 1.3, S.lookYaw0 + 1.3);
+    if (b > 1.6 && !introSub) { introSub = true; sub(CONFIG.TEXT_FREE, 3.2); }
+    if (b > 3.4) { S.phase = 'intro'; readHud(); S.controlsOn = true; introNext = nowS(); }
+  }
+  function updateIntro(dt, t) {
+    camPos.set(spawn.x, floorY + CONFIG.CAMERA_HEIGHT, spawn.z); const ts = nowS();
+    if (introIdx < ctrlSeq.length && ts >= introNext) { revealControl(introIdx++); introNext = ts + CONFIG.CONTROL_STAGGER; }
+    if (introIdx >= ctrlSeq.length && ts >= introNext + 0.4) startRoam();
+  }
+  function startRoam() { S.phase = 'roam'; S.roam.ready = true; S.roam.fy = floorY; S.roam.pos.set(spawn.x, floorY, spawn.z); S.pitchAdd = 0; if (CONFIG.FLASHLIGHT_START_ON) toggleFlash(); scene.fog.density = CONFIG.FOG_DENSITY_ROAM; clipPlane.constant = -1e5; partner.clipOn = false; S.hb = 0; S.tension = 0; audio.setTension(0); }
+  function skipRope() {
+    S.me.free = S.pa.free = true; S.me.p = S.pa.p = 100; S.me.stood = true; S.me.freeT = 9; partner.mode = 'stand'; partner.sit = 0; partner.tied = 0; partner.front = 0; partner.bow = 0; partner.rings.forEach(r => (r.visible = false));
+    S.pressure.done = true; showRopeUI(false); hands.visible = false; S.controlsOn = true; ['s3joy', 's3use', 's3light', 's3crouch', 's3chat'].forEach(id => { $(id).style.opacity = 'var(--ha)'; $(id).style.pointerEvents = 'auto'; }); S.yaw = spawnYaw; startRoam(); introIdx = 99;
+  }
+
+  /* ---------- free roam ---------- */
+  const DIRS = []; for (let i = 0; i < 8; i++) DIRS.push([Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+  function collide(pos, fy, crouch) {
+    const R = CONFIG.PLAYER_RADIUS, hs = crouch > 0.5 ? [0.3, 0.8] : [0.3, 0.9, 1.45];
+    for (let it = 0; it < 2; it++) for (const h of hs) for (const [dx, dz] of DIRS) { const hit = world.cast(pos.x, fy + CONFIG.STEP_HEIGHT * 0.5 + h, pos.z, dx, 0, dz, R); if (hit && hit.t < R) { const push = R - hit.t; pos.x -= dx * push; pos.z -= dz * push; } }
+  }
+  function updateRoam(dt, t) {
+    const R = S.roam, spd = lerp(CONFIG.MOVE_SPEED, CONFIG.CROUCH_SPEED, R.crouch);
+    let mx = joy.x, mz = joy.y; if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1; if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
+    const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } const amt = Math.min(1, ml);
+    const f = fwdOf(S.yaw), r = rightOf(S.yaw); const vx = (f.x * -mz + r.x * mx) * spd, vz = (f.z * -mz + r.z * mx) * spd;
+    R.pos.x += vx * dt; R.pos.z += vz * dt; R.crouch = lerp(R.crouch, R.crouchT, 1 - Math.exp(-9 * dt)); collide(R.pos, R.fy, R.crouch);
+    const h = world.cast(R.pos.x, R.fy + CONFIG.STEP_HEIGHT, R.pos.z, 0, -1, 0, CONFIG.STEP_HEIGHT + 0.7);
+    if (h) { const gy = R.fy + CONFIG.STEP_HEIGHT - h.t; if (gy >= R.fy - 0.12) { R.fy += (gy - R.fy) * (1 - Math.exp(-20 * dt)); R.vy = 0; } else { R.vy -= 9.8 * dt; R.fy = Math.max(gy, R.fy + R.vy * dt); } }
+    else { R.vy -= 9.8 * dt; R.fy += R.vy * dt; if (R.fy < world.minY - 8) { R.pos.set(spawn.x, floorY, spawn.z); R.fy = floorY; R.vy = 0; warn('fell out of the world -> respawn'); } }
+    R.pos.y = R.fy; R.moveAmt = lerp(R.moveAmt, amt, 1 - Math.exp(-8 * dt)); R.ph += dt * (6 + 3 * amt) * (amt > 0.05 ? 1 : 0);
+    const eye = lerp(CONFIG.CAMERA_HEIGHT, CONFIG.CAMERA_HEIGHT_CROUCH, R.crouch) + Math.sin(R.ph) * 0.025 * R.moveAmt;
+    camPos.set(R.pos.x, R.fy + eye, R.pos.z); camRoll.v = Math.sin(R.ph * 0.5) * 0.004 * R.moveAmt; S.pitch = clamp(S.pitch, -1.45, 1.45);
+    S.eyeY = eye; const now = performance.now();
+    if (now - R.lastSend > 66) { R.lastSend = now; Net.send({ t: 'pos', x: +R.pos.x.toFixed(3), y: +R.fy.toFixed(3), z: +R.pos.z.toFixed(3), yaw: +S.yaw.toFixed(3), state: R.crouchT ? 'crouch' : (R.moveAmt > 0.1 ? 'walk' : 'idle') }); }
+    // partner movement
+    if (usingBot) updateBotFollow(dt); else updateRemote(dt);
+    if (CONFIG.EXIT_POS && Math.hypot(R.pos.x - CONFIG.EXIT_POS[0], R.pos.z - CONFIG.EXIT_POS[2]) < CONFIG.EXIT_RADIUS) stopScene('exit');
+  }
+  const bp = { x: partnerPos.x, z: partnerPos.z, fy: partnerPos.y, yaw: partnerYaw, speed: 0, vy: 0, pos: new V3(partnerPos.x, partnerPos.y, partnerPos.z), wander: 0 };
+  function moveActor(x, y, z, yaw, speed, crouch, dt) { partner.place(x, y, z, yaw); partner.walk = lerp(partner.walk, clamp(speed / 2, 0, 1), 1 - Math.exp(-8 * dt)); partner.walkPh += dt * (5 + speed * 1.8) * (speed > 0.15 ? 1 : 0); partner.crouch = crouch; }
+  function updateBotFollow(dt) {
+    const me = S.roam.pos, dx = me.x - bp.pos.x, dz = me.z - bp.pos.z, d = Math.hypot(dx, dz); let sp = 0;
+    if (d > 2.6) { const k = Math.min(CONFIG.MOVE_SPEED * 0.95, (d - 2.0) * 1.6) / d; bp.pos.x += dx * k * dt; bp.pos.z += dz * k * dt; sp = Math.min(CONFIG.MOVE_SPEED * 0.95, (d - 2.0) * 1.6); collide(bp.pos, bp.fy, 0); }
+    const g = world.cast(bp.pos.x, bp.fy + CONFIG.STEP_HEIGHT, bp.pos.z, 0, -1, 0, CONFIG.STEP_HEIGHT + 0.7);
+    if (g) { const gy = bp.fy + CONFIG.STEP_HEIGHT - g.t; bp.fy += (gy - bp.fy) * (1 - Math.exp(-14 * dt)); } else { bp.fy -= 3 * dt; if (bp.fy < world.minY - 8) { bp.pos.set(me.x, S.roam.fy, me.z); bp.fy = S.roam.fy; } }
+    const wantYaw = Math.atan2(dx, dz); bp.yaw += angDiff(bp.yaw, wantYaw) * (1 - Math.exp(-6 * dt));
+    moveActor(bp.pos.x, bp.fy, bp.pos.z, bp.yaw, sp, 0, dt);
+  }
+  function updateRemote(dt) {
+    const r = S.remote; if (!r.have) { moveActor(partnerPos.x, partnerPos.y, partnerPos.z, partnerYaw, 0, 0, dt); return; }
+    const k = 1 - Math.exp(-12 * dt), ox = r.sx, oz = r.sz; r.sx += (r.x - r.sx) * k; r.sy += (r.y - r.sy) * k; r.sz += (r.z - r.sz) * k; r.syaw += angDiff(r.syaw, r.yaw) * k; const sp = Math.hypot(r.sx - ox, r.sz - oz) / Math.max(dt, 1e-3);
+    moveActor(r.sx, r.sy, r.sz, r.syaw + Math.PI, sp, r.state === 'crouch' ? 1 : 0, dt);
+  }
+
+  /* ---------- tag, debug, main loop ---------- */
+  function updateTag() { partner.headPos(partnerHead); const near = camera.position.distanceTo(partnerHead) < 9; const vis = near && projectTo(el.tag, partnerHead); el.tag.style.display = vis && S.phase !== 'loading' && (S.phase !== 'wake' || nowS() > 7) ? 'block' : 'none'; el.tag.textContent = names[partnerKind]; }
+  let fps = 60, dbgT = 0, ceilTxt = '';
+  function updateDebug(dt) {
+    fps = lerp(fps, 1 / Math.max(dt, 1e-4), 0.05); dbgT -= dt; if (dbgT > 0) return; dbgT = 0.25;
+    const c = camera.position, up = world.cast(c.x, c.y, c.z, 0, 1, 0, 8), dn = world.cast(c.x, c.y, c.z, 0, -1, 0, 8); ceilTxt = (up ? up.t.toFixed(2) : '--') + ' up / ' + (dn ? dn.t.toFixed(2) : '--') + ' down';
+    el.dbg.textContent = `FPS ${fps.toFixed(0)}  phase ${S.phase}  t ${nowS().toFixed(1)}s  ${usingBot ? 'BOT' : 'NET'}\ncam  x ${c.x.toFixed(2)}  y ${c.y.toFixed(2)}  z ${c.z.toFixed(2)}  yaw ${S.yaw.toFixed(2)}\nfloor y ${floorY.toFixed(2)}   SPAWN_POS: [${spawn.x.toFixed(2)}, ${spawn.y.toFixed(2)}, ${spawn.z.toFixed(2)}]  SPAWN_YAW: ${spawnYaw.toFixed(2)}\nrays from eye: ${ceilTxt} (m)   house scale ${houseScale.toFixed(3)}\nrope  me ${S.me.p.toFixed(0)}${S.me.free ? ' FREE' : ''}  partner ${S.pa.p.toFixed(0)}${S.pa.free ? ' FREE' : ''}   tension ${S.tension.toFixed(2)}  steps t01 ${S.pressure.t01.toFixed(2)}`;
+  }
+  function ambienceTick(dt, t) {
+    if (!audio.running) return; const ts = nowS();
+    if (S.phase !== 'beat') {
+      S.hb -= dt; if (S.hb <= 0) { const wake = S.phase === 'wake', bpm = wake ? lerp(58, 74, smooth(0, 12, t)) : lerp(64, 118, S.tension); const vol = wake ? 1.0 - 0.55 * smooth(5, 12, t) : (S.phase === 'roam' ? 0.12 : 0.28 + 0.6 * S.tension); S.hb = 60 / bpm; audio.heartbeat(vol); }
+      if (S.phase === 'wake' || S.tension > 0.5) { S.br -= dt; if (S.br <= 0) { S.brIn = !S.brIn; S.br = S.brIn ? 1.4 : 2.0; audio.breath(S.phase === 'wake' ? 0.9 - 0.5 * smooth(8, 12, t) : 0.35 * S.tension, S.brIn); } }
+    }
+    S.nextDrip -= dt; if (S.nextDrip <= 0) { S.nextDrip = rnd(2.4, 6.5); audio.drip(); }
+    S.nextCreak -= dt; if (S.nextCreak <= 0) { S.nextCreak = rnd(9, 18); audio.creak(S.phase === 'wake' ? 0.5 : 0.8); }
+  }
+  const clock = new THREE.Clock(); let raf = 0, errT = 0, started = false; const camShake = new V3();
+  function frame() {
+    raf = requestAnimationFrame(frame); if (stopped) return; const dt = Math.min(0.05, clock.getDelta()), t = nowS();
+    try {
+      if (started) {
+        switch (S.phase) { case 'wake': updateWake(t, dt); break; case 'rope': updateRope(dt, t); break; case 'beat': updateBeat(dt, t); break; case 'intro': updateIntro(dt, t); break; case 'roam': updateRoam(dt, t); break; }
+        if (!audio.drone && audio.running) audio.startDrone();
+        updatePressure(dt, t);
+        partner.update(dt); updateBulb(dt, t); ambienceTick(dt, t);
+        S.shake = Math.max(0, S.shake - dt * 3.2); const sh = S.shake * 0.012, sw = S.fx.sway || 0, hs = S.phase === 'wake' ? 0.5 : (S.phase === 'roam' ? 0 : 0.18);
+        camShake.set((Math.random() - 0.5) * sh + Math.sin(t * 1.3) * 0.006 * sw * (S.phase === 'wake' ? 1 : 0.4), (Math.random() - 0.5) * sh + Math.sin(t * 1.9) * 0.005 * sw * hs, (Math.random() - 0.5) * sh);
+        camera.position.copy(camPos).add(camShake); camera.rotation.set(clamp(S.pitch + (S.pitchAdd || 0) + Math.sin(t * 1.1) * 0.01 * sw * hs + (Math.random() - 0.5) * S.shake * 0.01, -1.5, 1.5), S.yaw + Math.sin(t * 0.8) * 0.012 * sw * hs, camRoll.v + (Math.random() - 0.5) * S.shake * 0.012, 'YXZ');
+        updateTag(); if (DEBUG) updateDebug(dt);
+      }
+      renderer.render(scene, camera);
+    } catch (e) { if (performance.now() - errT > 2000) { errT = performance.now(); console.error('[Scene3] frame error', e); } }
+  }
+
+  /* ---------- start gate & lifecycle ---------- */
+  function stopScene(reason) {
+    if (stopped) return; stopped = true; cancelAnimationFrame(raf); Net._handler = null;
+    window.removeEventListener('resize', onResize); window.removeEventListener('orientationchange', onResize); window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU); window.removeEventListener('storage', onStorage); window.removeEventListener('pointerdown', unlock);
+    audio.dispose(); renderer.dispose(); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); }); root.remove(); running = null;
+    try { if (typeof window.onScene3End === 'function') window.onScene3End({ reason, me: S.me.p, partner: S.pa.p }); } catch (e) { console.error(e); }
+  }
+  run.stop = stopScene; window.Scene3 = Object.assign(window.Scene3 || {}, { start: window.startScene3, stop: stopScene, end: () => stopScene('api'), config: CONFIG, net: Net, state: S, skipRope: () => { if (S.phase === 'wake') { S.phase = 'rope'; showRopeUI(true); } skipRope(); } });
+  function begin() {
+    const now = Date.now(); if (now < t0) { /* shared start in the future: wait */ } else if (now > t0 + 2500 || AUTOSTART && typeof startTimeMs !== 'number') { t0 = now; }
+    S.t0 = t0; S.ropeStart = t0 + CONFIG.WAKE_DURATION * 1000; S.lastRx = now; started = true; setEyes(0, 16); el.gate.style.display = 'none';
+    if (SKIPROPE) { S.phase = 'rope'; setEyes(1, 0); skipRope(); }
+    el.load.style.opacity = 0; setTimeout(() => (el.load.style.display = 'none'), 900);
+  }
+  frame();
+  loadBar.style.width = '100%'; loadTxt.textContent = '';
+  audio.resume();
+  setTimeout(() => {
+    if (stopped) return;
+    if (audio.ok && !audio.running) { el.load.style.display = 'none'; el.gate.style.display = 'flex'; const go = () => { el.gate.removeEventListener('pointerdown', go); audio.resume(); setTimeout(begin, 60); }; el.gate.addEventListener('pointerdown', go); setEyes(0, 16); }
+    else begin();
+  }, 350);
+  return run;
+};
+
+/* ---- optional immediate start for testing ---- */
+if (AUTOSTART) { const go = () => window.startScene3(undefined); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); }
+</script>
+</body>
+</html>
